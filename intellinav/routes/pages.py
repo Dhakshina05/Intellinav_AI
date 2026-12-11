@@ -1,0 +1,279 @@
+"""
+Web page routes and navigation metadata for IntelliNav AI.
+
+Defines the 10 primary website pages requested for the system. In Phase 1,
+every route renders a working template within the unified responsive layout,
+clearly indicating whether the underlying pipeline module is active or
+scheduled for an upcoming implementation phase.
+"""
+
+import json
+from pathlib import Path
+from flask import Blueprint, current_app, render_template
+from intellinav.services.dataset_loader import load_active_dataset_config
+
+pages_bp = Blueprint("pages", __name__)
+
+# Single source of truth for sidebar navigation, dashboard cards, and API module metadata
+NAV_ITEMS = [
+    {
+        "id": "home",
+        "endpoint": "pages.home",
+        "path": "/",
+        "title": "Home",
+        "short_title": "Home",
+        "icon": "bi-house-door",
+        "phase": 1,
+        "status": "Active (Phase 1)",
+        "is_ready": True,
+        "summary": "Project overview, system architecture, and implementation roadmap.",
+    },
+    {
+        "id": "dashboard",
+        "endpoint": "pages.dashboard",
+        "path": "/dashboard",
+        "title": "Navigation Dashboard",
+        "short_title": "Dashboard",
+        "icon": "bi-speedometer2",
+        "phase": 1,
+        "status": "Shell Ready (Phase 1)",
+        "is_ready": True,
+        "summary": "Unified monitoring workspace for GNSS status, navigation mode, and telemetry.",
+    },
+    {
+        "id": "dataset",
+        "endpoint": "pages.dataset",
+        "path": "/dataset",
+        "title": "Dataset Upload & Inspection",
+        "short_title": "Dataset",
+        "icon": "bi-folder2-open",
+        "phase": 2,
+        "status": "Active (Phase 2)",
+        "is_ready": True,
+        "summary": "Inspect IO-VNBD trip files, validate schemas, and upload custom sensor logs.",
+    },
+    {
+        "id": "imu_monitoring",
+        "endpoint": "pages.imu_monitoring",
+        "path": "/imu-monitoring",
+        "title": "IMU Sensor Monitoring",
+        "short_title": "IMU Sensors",
+        "icon": "bi-activity",
+        "phase": 3,
+        "status": "Active (Phase 3)",
+        "is_ready": True,
+        "summary": "Visualize raw vs. denoised accelerometer and gyroscope streams and orientation alignment.",
+    },
+    {
+        "id": "speed_prediction",
+        "endpoint": "pages.speed_prediction",
+        "path": "/speed-prediction",
+        "title": "AI Speed Prediction",
+        "short_title": "AI Speed",
+        "icon": "bi-cpu",
+        "phase": 4,
+        "status": "Active (Phase 4)",
+        "is_ready": True,
+        "summary": "Train and evaluate Scikit-learn speed estimators using IMU-only outage features.",
+    },
+    {
+        "id": "dead_reckoning",
+        "endpoint": "pages.dead_reckoning",
+        "path": "/dead-reckoning",
+        "title": "Dead Reckoning",
+        "short_title": "Dead Reckoning",
+        "icon": "bi-compass",
+        "phase": 5,
+        "status": "Active (Phase 5)",
+        "is_ready": True,
+        "summary": "Estimate vehicle trajectory during simulated GNSS outages using inertial propagation.",
+    },
+    {
+        "id": "sensor_fusion",
+        "endpoint": "pages.sensor_fusion",
+        "path": "/sensor-fusion",
+        "title": "GNSS & INS Sensor Fusion",
+        "short_title": "Sensor Fusion",
+        "icon": "bi-diagram-3",
+        "phase": 6,
+        "status": "Active (Phase 6)",
+        "is_ready": True,
+        "summary": "Fuse GNSS fixes and inertial dead reckoning with an Extended Kalman Filter (EKF).",
+    },
+    {
+        "id": "map_matching",
+        "endpoint": "pages.map_matching",
+        "path": "/map-matching",
+        "title": "OpenStreetMap Map Matching",
+        "short_title": "Map Matching",
+        "icon": "bi-geo-alt",
+        "phase": 7,
+        "status": "Active (Phase 7)",
+        "is_ready": True,
+        "summary": "Project estimated trajectories onto OpenStreetMap road networks via Leaflet.",
+    },
+    {
+        "id": "performance",
+        "endpoint": "pages.performance",
+        "path": "/performance",
+        "title": "Performance Analysis",
+        "short_title": "Performance",
+        "icon": "bi-bar-chart-line",
+        "phase": 8,
+        "status": "Active (Phase 8)",
+        "is_ready": True,
+        "summary": "Measure RMSE, MAE, outage drift, and recovery error against ground truth.",
+    },
+    {
+        "id": "about",
+        "endpoint": "pages.about",
+        "path": "/about",
+        "title": "About Project",
+        "short_title": "About",
+        "icon": "bi-info-circle",
+        "phase": 1,
+        "status": "Active (Phase 1)",
+        "is_ready": True,
+        "summary": "Academic objectives, scientific methodology, IO-VNBD attribution, and tech stack.",
+    },
+]
+
+
+def _get_nav_item(item_id: str) -> dict:
+    """Return metadata dictionary for a navigation item by id."""
+    for item in NAV_ITEMS:
+        if item["id"] == item_id:
+            return item
+    return {}
+
+
+def _load_json_if_exists(path: Path):
+    """Safely load a JSON status file if it exists."""
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+@pages_bp.route("/")
+def home():
+    """Render Page 1: Home page."""
+    processed_dir = Path(current_app.config["PROCESSED_DATA_DIR"])
+    models_dir = Path(current_app.config["MODELS_DIR"])
+    active_dataset = load_active_dataset_config(processed_dir)
+    speed_model_meta = _load_json_if_exists(models_dir / "speed_model_meta.json")
+    return render_template(
+        "pages/home.html",
+        active_page="home",
+        page_meta=_get_nav_item("home"),
+        active_dataset=active_dataset,
+        speed_model_meta=speed_model_meta,
+    )
+
+
+@pages_bp.route("/dashboard")
+def dashboard():
+    """Render Page 2: Navigation dashboard."""
+    processed_dir = Path(current_app.config["PROCESSED_DATA_DIR"])
+    models_dir = Path(current_app.config["MODELS_DIR"])
+    active_dataset = load_active_dataset_config(processed_dir)
+    speed_model_meta = _load_json_if_exists(models_dir / "speed_model_meta.json")
+    predicted_speed_meta = _load_json_if_exists(processed_dir / "predicted_speed_meta.json")
+    dr_meta = _load_json_if_exists(processed_dir / "dead_reckoning_meta.json")
+    fusion_meta = _load_json_if_exists(processed_dir / "ekf_fusion_meta.json")
+    mm_meta = _load_json_if_exists(processed_dir / "map_matching_meta.json")
+    perf_meta = _load_json_if_exists(processed_dir / "performance_report.json")
+    return render_template(
+        "pages/dashboard.html",
+        active_page="dashboard",
+        page_meta=_get_nav_item("dashboard"),
+        active_dataset=active_dataset,
+        speed_model_meta=speed_model_meta,
+        predicted_speed_meta=predicted_speed_meta,
+        dr_meta=dr_meta,
+        fusion_meta=fusion_meta,
+        mm_meta=mm_meta,
+        perf_meta=perf_meta,
+    )
+
+
+@pages_bp.route("/dataset")
+def dataset():
+    """Render Page 3: Dataset upload and inspection."""
+    return render_template(
+        "pages/dataset.html",
+        active_page="dataset",
+        page_meta=_get_nav_item("dataset"),
+    )
+
+
+@pages_bp.route("/imu-monitoring")
+def imu_monitoring():
+    """Render Page 4: IMU sensor monitoring."""
+    return render_template(
+        "pages/imu_monitoring.html",
+        active_page="imu_monitoring",
+        page_meta=_get_nav_item("imu_monitoring"),
+    )
+
+
+@pages_bp.route("/speed-prediction")
+def speed_prediction():
+    """Render Page 5: AI-based speed prediction."""
+    return render_template(
+        "pages/speed_prediction.html",
+        active_page="speed_prediction",
+        page_meta=_get_nav_item("speed_prediction"),
+    )
+
+
+@pages_bp.route("/dead-reckoning")
+def dead_reckoning():
+    """Render Page 6: Dead reckoning."""
+    return render_template(
+        "pages/dead_reckoning.html",
+        active_page="dead_reckoning",
+        page_meta=_get_nav_item("dead_reckoning"),
+    )
+
+
+@pages_bp.route("/sensor-fusion")
+def sensor_fusion():
+    """Render Page 7: GNSS and INS sensor fusion."""
+    return render_template(
+        "pages/sensor_fusion.html",
+        active_page="sensor_fusion",
+        page_meta=_get_nav_item("sensor_fusion"),
+    )
+
+
+@pages_bp.route("/map-matching")
+def map_matching():
+    """Render Page 8: OpenStreetMap map matching."""
+    return render_template(
+        "pages/map_matching.html",
+        active_page="map_matching",
+        page_meta=_get_nav_item("map_matching"),
+    )
+
+
+@pages_bp.route("/performance")
+def performance():
+    """Render Page 9: Performance analysis."""
+    return render_template(
+        "pages/performance.html",
+        active_page="performance",
+        page_meta=_get_nav_item("performance"),
+    )
+
+
+@pages_bp.route("/about")
+def about():
+    """Render Page 10: About project."""
+    return render_template(
+        "pages/about.html",
+        active_page="about",
+        page_meta=_get_nav_item("about"),
+    )

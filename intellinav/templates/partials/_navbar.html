@@ -1,0 +1,46 @@
+<header class="app-topbar d-flex justify-content-between align-items-center gap-3">
+  <div class="d-flex align-items-center gap-2">
+    <!-- Mobile offcanvas menu button -->
+    <button class="btn btn-outline-secondary btn-sm d-lg-none"
+            type="button"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#mobileSidebar"
+            aria-controls="mobileSidebar"
+            aria-label="Open Navigation">
+      <i class="bi bi-list fs-5"></i>
+    </button>
+
+    <!-- Desktop sidebar collapse button -->
+    <button class="btn btn-outline-secondary btn-sm d-none d-lg-inline-flex align-items-center"
+            type="button"
+            id="sidebarToggleBtn"
+            title="Toggle Sidebar">
+      <i class="bi bi-layout-sidebar"></i>
+    </button>
+
+    <div>
+      <h1 class="h6 mb-0 fw-bold">
+        {{ page_meta.title if page_meta else app_name }}
+      </h1>
+      {% if page_meta %}
+        <div class="small text-muted d-none d-sm-block">{{ page_meta.summary }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-2">
+    {% if page_meta %}
+      <span class="badge {{ 'text-bg-success' if page_meta.is_ready else 'text-bg-secondary' }}">
+        {{ page_meta.status }}
+      </span>
+    {% endif %}
+
+    <button type="button"
+            class="btn btn-light border btn-sm d-flex align-items-center gap-2"
+            data-action="refresh-health"
+            title="Refresh live backend health check">
+      <span id="backendStatusDot" class="status-dot warning"></span>
+      <span id="backendStatusText" class="small">Checking...</span>
+    </button>
+  </div>
+</header>

@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}GNSS & INS Sensor Fusion{% endblock %}
+
+{% block content %}
+<!-- Prerequisites Banner -->
+<div class="panel-card p-3 p-md-4 mb-4">
+  <h2 class="h6 fw-bold text-uppercase text-muted mb-2">
+    <i class="bi bi-diagram-3 text-primary me-1"></i>Extended Kalman Filter (EKF) Prerequisites
+  </h2>
+  <div id="fusionPrereqBanner">
+    <div class="small text-muted">Checking Phase 5 Dead Reckoning &amp; GNSS coordinates...</div>
+  </div>
+</div>
+
+<div id="fusionActionAlert" class="mb-3"></div>
+
+<!-- EKF Tuning Form -->
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-2">
+    <i class="bi bi-sliders2 text-primary me-2"></i>5-State EKF Noise &amp; Fusion Configuration
+  </h2>
+  <p class="small text-muted mb-3">
+    State vector: <code>[East, North, Heading, Speed, GyroBias]</code>. GNSS position updates are
+    strictly skipped during the outage window and resumed automatically when GNSS recovers.
+  </p>
+
+  <form id="ekfFusionForm">
+    <div class="row g-3 mb-3">
+      <div class="col-md-4 col-lg-2">
+        <label for="ekfGnssStdInput" class="form-label small fw-semibold">GNSS Std (m)</label>
+        <input type="number" step="0.1" min="0.1" value="3.0" id="ekfGnssStdInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-4 col-lg-2">
+        <label for="ekfSpeedStdInput" class="form-label small fw-semibold">ML Speed Std (m/s)</label>
+        <input type="number" step="0.05" min="0.05" value="0.8" id="ekfSpeedStdInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-4 col-lg-3">
+        <label for="ekfGyroStdInput" class="form-label small fw-semibold">Gyro Noise Std (rad/s)</label>
+        <input type="number" step="0.005" min="0.001" value="0.03" id="ekfGyroStdInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-6 col-lg-2">
+        <label for="ekfProcPosInput" class="form-label small fw-semibold">Process Pos Std (m)</label>
+        <input type="number" step="0.05" min="0.01" value="0.25" id="ekfProcPosInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <label for="ekfBiasRwInput" class="form-label small fw-semibold">Gyro Bias RW (rad/s)</label>
+        <input type="number" step="0.0005" min="0.0001" value="0.002" id="ekfBiasRwInput" class="form-control form-control-sm">
+      </div>
+    </div>
+
+    <button type="submit" id="runFusionBtn" class="btn btn-primary btn-sm" disabled>
+      <i class="bi bi-play-fill me-1"></i> Run EKF Sensor Fusion
+    </button>
+  </form>
+</div>
+
+<!-- EKF Results & Plotly Diagnostics -->
+<div id="fusionResultsWorkspace" class="d-none">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">EKF Full-Trip RMSE</div>
+        <div class="kpi-value text-success" id="ekfKpiFullRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="ekfKpiFullSub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Post-Recovery RMSE</div>
+        <div class="kpi-value text-primary" id="ekfKpiRecoveryRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="ekfKpiRecoverySub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Peak Outage 1&sigma;</div>
+        <div class="kpi-value" id="ekfKpiPeakStd">&mdash;</div>
+        <div class="small text-muted mt-1" id="ekfKpiFinalStd">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Estimated Gyro Bias</div>
+        <div class="kpi-value" id="ekfKpiBias">&mdash;</div>
+        <div class="small text-muted mt-1">Adaptive EKF residual bias</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">Trajectory: GNSS Truth vs. Pure DR vs. EKF Fused</h3>
+        <div id="fusionTrajectoryChart" style="height: 380px;"></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">Drift Error &amp; EKF 1&sigma; Covariance vs. Time</h3>
+        <div id="fusionErrorChart" style="height: 380px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Segment Comparison Table -->
+  <div class="panel-card p-4">
+    <h3 class="h6 fw-bold mb-2">Segment-by-Segment Positioning Error (EKF vs. Pure Dead Reckoning)</h3>
+    <p class="small text-muted mb-3" id="fusionSegmentSummary"></p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Trip Segment</th>
+            <th>EKF RMSE (m)</th>
+            <th>Pure DR RMSE (m)</th>
+            <th>EKF MAE (m)</th>
+            <th>Pure DR MAE (m)</th>
+            <th>EKF Max (m)</th>
+            <th>Pure DR Max (m)</th>
+          </tr>
+        </thead>
+        <tbody id="fusionMetricsTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='js/sensor_fusion.js') }}"></script>
+{% endblock %}

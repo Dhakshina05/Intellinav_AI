@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Dataset Upload & Inspection{% endblock %}
+
+{% block content %}
+<!-- Active Dataset Status Banner -->
+<div class="panel-card p-3 p-md-4 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h6 fw-bold text-uppercase text-muted mb-0">
+      <i class="bi bi-check2-circle text-primary me-1"></i>Active Configured Dataset
+    </h2>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="refreshFilesBtn">
+      <i class="bi bi-arrow-clockwise me-1"></i> Refresh File List
+    </button>
+  </div>
+  <div id="activeDatasetSummary">
+    <div class="small text-muted">Checking configured dataset...</div>
+  </div>
+</div>
+
+<!-- Action Alert Container -->
+<div id="datasetActionAlert" class="mb-3"></div>
+
+<!-- Top Row: Upload Custom File & Fetch Real IO-VNBD Trip -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="panel-card p-4 h-100">
+      <h2 class="h5 fw-bold mb-2">
+        <i class="bi bi-cloud-upload text-primary me-2"></i>Upload Sensor File
+      </h2>
+      <p class="small text-muted">
+        Upload a custom <code>.csv</code>, <code>.txt</code>, or <code>.json</code> vehicle/smartphone log (max 50 MB).
+        Columns are inspected directly—never assumed.
+      </p>
+      <form id="datasetUploadForm">
+        <div class="mb-3">
+          <label for="datasetFileInput" class="form-label small fw-semibold">Choose Dataset File</label>
+          <input class="form-control form-control-sm" type="file" id="datasetFileInput" accept=".csv,.txt,.json" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-upload me-1"></i> Upload &amp; Inspect File
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="panel-card p-4 h-100">
+      <h2 class="h5 fw-bold mb-2">
+        <i class="bi bi-github text-primary me-2"></i>IO-VNBD Benchmark Dataset
+      </h2>
+      <p class="small text-muted">
+        Fetch a real smartphone trip directly from
+        <a href="https://github.com/onyekpeu/IO-VNBD" target="_blank" rel="noopener noreferrer">onyekpeu/IO-VNBD</a>
+        into <code>data/raw/</code>, or place your own IO-VNBD CSV files there.
+      </p>
+      <div class="mb-3">
+        <label for="iovnbdSampleSelect" class="form-label small fw-semibold">Select IO-VNBD Trip</label>
+        <select class="form-select form-select-sm" id="iovnbdSampleSelect">
+          <option value="S-S3b.csv">Loading catalog...</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="fetchIovnbdBtn">
+        <i class="bi bi-cloud-download me-1"></i> Fetch Real IO-VNBD Trip
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Available Files Table -->
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-3">
+    <i class="bi bi-folder2-open text-primary me-2"></i>Available Local Dataset Files
+  </h2>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Filename</th>
+          <th>Source Folder</th>
+          <th>Size</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody id="datasetFilesTableBody">
+        <tr>
+          <td colspan="4" class="text-muted small py-3 text-center">Loading local files...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Inspection & Configurable Column Mapping Workspace (Hidden until a file is inspected) -->
+<div id="inspectionWorkspace" class="d-none">
+  <div class="panel-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <h2 class="h5 fw-bold mb-0">
+        <i class="bi bi-table text-primary me-2"></i>Inspected File Schema &amp; Summary
+      </h2>
+      <div id="inspectionMetaBadges" class="d-flex flex-wrap gap-1"></div>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active small fw-semibold" data-bs-toggle="tab" data-bs-target="#tabSchema" type="button">
+          Actual Columns &amp; Stats
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link small fw-semibold" data-bs-toggle="tab" data-bs-target="#tabPreview" type="button">
+          First 10 Rows Preview
+        </button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="tabSchema">
+        <div class="table-responsive" style="max-height: 360px;">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>Column Name</th>
+                <th>Type</th>
+                <th>Numeric</th>
+                <th>Missing</th>
+                <th>Observed Range / Samples</th>
+              </tr>
+            </thead>
+            <tbody id="schemaColumnsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tab-pane fade" id="tabPreview">
+        <div class="table-responsive" style="max-height: 360px;">
+          <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light sticky-top" id="previewTableHead"></thead>
+            <tbody id="previewTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Configurable Column Mapping Form -->
+  <div class="panel-card p-4">
+    <h2 class="h5 fw-bold mb-2">
+      <i class="bi bi-sliders text-primary me-2"></i>Configurable Column Mapping
+    </h2>
+    <p class="small text-muted mb-3">
+      Verify or customize how columns in this file map to IntelliNav AI sensor roles.
+      GNSS columns marked <strong>Reference / Masked in Outage</strong> are never used as live ML inputs during GNSS outages.
+    </p>
+
+    <form id="columnMappingForm">
+      <div class="row g-3 mb-3 pb-3 border-bottom">
+        <div class="col-md-4">
+          <label for="mapTimeUnit" class="form-label small fw-semibold">Timestamp Unit</label>
+          <select id="mapTimeUnit" class="form-select form-select-sm">
+            <option value="ms">Milliseconds (ms)</option>
+            <option value="s">Seconds (s)</option>
+            <option value="iso">Datetime String (YYYY-MM-DD HH:MM:SS)</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label for="mapSpeedUnit" class="form-label small fw-semibold">Reference Speed Unit</label>
+          <select id="mapSpeedUnit" class="form-select form-select-sm">
+            <option value="kmh">km/h (IO-VNBD default)</option>
+            <option value="ms">m/s</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label for="mapTripId" class="form-label small fw-semibold">Default Trip ID</label>
+          <input type="text" id="mapTripId" class="form-control form-control-sm" placeholder="e.g. S-S3b">
+        </div>
+      </div>
+
+      <div class="row g-3 mb-4" id="mappingFieldsContainer"></div>
+
+      <div id="mappingSaveResult" class="mb-3"></div>
+
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-success btn-sm">
+          <i class="bi bi-check-lg me-1"></i> Save &amp; Activate Dataset
+        </button>
+        <a href="{{ url_for('pages.dashboard') }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-speedometer2 me-1"></i> View on Dashboard
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/dataset.js') }}"></script>
+{% endblock %}

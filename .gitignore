@@ -1,0 +1,29 @@
+# Python / Flask
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+instance/
+.pytest_cache/
+
+# Data & Uploads (keep folder structure via .gitkeep)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/uploads/*
+!data/uploads/.gitkeep
+
+# Saved Models
+models/*.joblib
+models/*.pkl
+!models/.gitkeep
+
+# Environment variables & OS files
+.env
+.DS_Store
+Thumbs.db

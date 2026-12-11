@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Navigation Dashboard{% endblock %}
+
+{% block content %}
+<div class="alert alert-light border d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+  <div class="small">
+    <i class="bi bi-info-circle-fill text-primary me-2"></i>
+    {% if active_dataset %}
+      <strong>Active Trip Configured:</strong> <code>{{ active_dataset.filename }}</code>
+      ({{ active_dataset.row_count }} rows, {{ active_dataset.timing.duration_seconds }} s,
+      {{ active_dataset.timing.estimated_hz or "N/A" }} Hz). All 8 pipeline modules active &mdash; view full benchmarks in <a href="{{ url_for('pages.performance') }}">Performance Analysis</a>.
+    {% else %}
+      <strong>Phase 2 Active:</strong> Upload or inspect a dataset in the
+      <a href="{{ url_for('pages.dataset') }}">Dataset Module</a>. Telemetry tiles show standby states until Phase 3–6 pipelines run.
+    {% endif %}
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-primary" data-action="refresh-health">
+    <i class="bi bi-arrow-clockwise me-1"></i> Sync Backend Status
+  </button>
+</div>
+
+<!-- Telemetry Overview Row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-tile">
+      <div class="kpi-label">GNSS Signal Status</div>
+      {% if fusion_meta %}
+        <div class="kpi-value text-success">Outage + Recovery</div>
+        <div class="small text-muted mt-1">{{ fusion_meta.outage_start_sec }} s &ndash; {{ fusion_meta.outage_end_sec }} s</div>
+      {% elif dr_meta %}
+        <div class="kpi-value text-warning">Outage Simulated</div>
+        <div class="small text-muted mt-1">{{ dr_meta.outage_start_sec }} s &ndash; {{ dr_meta.outage_end_sec }} s</div>
+      {% else %}
+        <div class="kpi-value text-secondary">No Trip Active</div>
+        <div class="small text-muted mt-1">Simulate outage in <a href="{{ url_for('pages.dead_reckoning') }}">Dead Reckoning</a></div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-tile">
+      <div class="kpi-label">Navigation Mode</div>
+      {% if mm_meta %}
+        <div class="kpi-value text-success">Map-Matched + EKF</div>
+        <div class="small text-muted mt-1">{{ mm_meta.snap_rate_pct }}% snapped ({{ mm_meta.osm_way_count }} OSM roads)</div>
+      {% elif fusion_meta %}
+        <div class="kpi-value text-success">EKF GNSS/INS Fusion</div>
+        <div class="small text-muted mt-1">Post-recovery 1&sigma;: {{ fusion_meta.recovery_final_uncertainty_std_m }} m</div>
+      {% elif dr_meta %}
+        <div class="kpi-value text-primary">INS Dead Reckoning</div>
+        <div class="small text-muted mt-1">Fuse recovery in <a href="{{ url_for('pages.sensor_fusion') }}">Sensor Fusion</a></div>
+      {% else %}
+        <div class="kpi-value text-primary">Standby</div>
+        <div class="small text-muted mt-1">INS / EKF modes in Phase 5–7</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-tile">
+      <div class="kpi-label">Predicted Speed</div>
+      {% if predicted_speed_meta %}
+        <div class="kpi-value text-success">{{ predicted_speed_meta.mean_pred_speed_ms }} m/s</div>
+        <div class="small text-muted mt-1">Mean ML estimate (max {{ predicted_speed_meta.max_pred_speed_ms }} m/s)</div>
+      {% else %}
+        <div class="kpi-value text-secondary">&mdash; m/s</div>
+        <div class="small text-muted mt-1">Run prediction in <a href="{{ url_for('pages.speed_prediction') }}">AI Speed</a></div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-tile">
+      <div class="kpi-label">Position Error (RMSE)</div>
+      {% if mm_meta and mm_meta.metrics.full_trip.map_matched.rmse_m is not none %}
+        <div class="kpi-value text-success">{{ mm_meta.metrics.full_trip.map_matched.rmse_m }} m</div>
+        <div class="small text-muted mt-1">Map-matched full-trip (DR: {{ mm_meta.metrics.full_trip.dead_reckoning.rmse_m }} m)</div>
+      {% elif fusion_meta and fusion_meta.metrics.full_trip.ekf.rmse_m is not none %}
+        <div class="kpi-value text-success">{{ fusion_meta.metrics.full_trip.ekf.rmse_m }} m</div>
+        <div class="small text-muted mt-1">EKF full-trip (DR: {{ fusion_meta.metrics.full_trip.dead_reckoning.rmse_m }} m)</div>
+      {% elif dr_meta and dr_meta.outage_metrics %}
+        <div class="kpi-value text-danger">{{ dr_meta.outage_metrics.outage_ate_rmse_m }} m</div>
+        <div class="small text-muted mt-1">Pure INS outage drift</div>
+      {% else %}
+        <div class="kpi-value text-secondary">Not Measured</div>
+        <div class="small text-muted mt-1">Evaluated against ground truth</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Main Dashboard Panels -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="panel-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">
+          <i class="bi bi-geo-alt text-primary me-2"></i>Trajectory &amp; Map Workspace
+        </h2>
+        <a href="{{ url_for('pages.map_matching') }}" class="btn btn-sm btn-outline-secondary">
+          Open Map Matching Page
+        </a>
+      </div>
+      {% if mm_meta %}
+        <div class="border rounded-3 p-3 bg-light">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <span class="badge text-bg-success">OpenStreetMap Map Matching Ready</span>
+            <span class="small text-muted">Source: <code>{{ mm_meta.source_trajectory }}</code> &bull; {{ mm_meta.osm_way_count }} OSM roads</span>
+          </div>
+          <p class="small mb-3">
+            Snap rate: <strong>{{ mm_meta.snap_rate_pct }}%</strong> ({{ mm_meta.snapped_count }}/{{ mm_meta.sample_count }} samples).
+            {% if mm_meta.metrics.outage_window.map_matched.rmse_m is not none %}
+              Outage RMSE: <strong>{{ mm_meta.metrics.outage_window.map_matched.rmse_m }} m</strong>
+              (vs. Pure DR {{ mm_meta.metrics.outage_window.dead_reckoning.rmse_m }} m).
+            {% endif %}
+          </p>
+          <a href="{{ url_for('pages.map_matching') }}" class="btn btn-sm btn-primary">
+            <i class="bi bi-map me-1"></i> View Interactive Leaflet OSM Map
+          </a>
+        </div>
+      {% elif fusion_meta %}
+        <div class="border rounded-3 p-3 bg-light">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <span class="badge text-bg-info">EKF Fusion Ready &mdash; Ready for Map Matching</span>
+            <span class="small text-muted">Outage: {{ fusion_meta.outage_start_sec }} s &ndash; {{ fusion_meta.outage_end_sec }} s</span>
+          </div>
+          <p class="small mb-3">
+            EKF GNSS/INS trajectory is ready. Snap the fused path onto OpenStreetMap road networks on the Map Matching page.
+          </p>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('pages.map_matching') }}" class="btn btn-sm btn-primary">
+              <i class="bi bi-geo-alt me-1"></i> Run OSM Map Matching
+            </a>
+            <a href="{{ url_for('pages.sensor_fusion') }}" class="btn btn-sm btn-outline-secondary">View EKF Charts</a>
+          </div>
+        </div>
+      {% else %}
+        <div class="placeholder-stage my-2">
+          <i class="bi bi-map fs-1 text-secondary d-block mb-2"></i>
+          <h3 class="h6 fw-bold text-dark">No Trajectory Data Loaded</h3>
+          <p class="small mb-3 mx-auto" style="max-width: 460px;">
+            Leaflet &amp; OpenStreetMap trajectory overlays (Ground Truth vs. Dead Reckoning vs. EKF Fused vs. Map-Matched)
+            will populate once trip data and estimation pipelines run.
+          </p>
+          <a href="{{ url_for('pages.dataset') }}" class="btn btn-sm btn-primary">
+            <i class="bi bi-folder2-open me-1"></i> Go to Dataset Module (Phase 2)
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="panel-card p-4 h-100">
+      <h2 class="h5 fw-bold mb-2">
+        <i class="bi bi-shield-check text-primary me-2"></i>Backend API Validator
+      </h2>
+      <p class="small text-muted">
+        Test live JSON validation against <code>POST /api/system/validate-request</code>.
+      </p>
+      <form id="moduleValidateForm" class="mb-3">
+        <div class="mb-2">
+          <label for="moduleSelectInput" class="form-label small fw-semibold">Select Module</label>
+          <select id="moduleSelectInput" class="form-select form-select-sm">
+            {% for item in nav_items %}
+              <option value="{{ item.id }}">{{ item.title }} (Phase {{ item.phase }})</option>
+            {% endfor %}
+            <option value="invalid_module_test">[Test Validation Error Handling]</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm w-100">
+          <i class="bi bi-send me-1"></i> Validate Module State
+        </button>
+      </form>
+      <div id="moduleValidateResult">
+        <div class="small text-muted">Submit the form to inspect the backend JSON response.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Sensor Chart Placeholder & Pipeline Checklist -->
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="panel-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">
+          <i class="bi bi-activity text-primary me-2"></i>IMU &amp; Speed Telemetry Charts
+        </h2>
+        <a href="{{ url_for('pages.imu_monitoring') }}" class="btn btn-sm btn-outline-secondary">
+          Open IMU Monitor
+        </a>
+      </div>
+      <div class="placeholder-stage">
+        <i class="bi bi-graph-up fs-1 text-secondary d-block mb-2"></i>
+        <h3 class="h6 fw-bold text-dark">Charts Awaiting Real Sensor Data</h3>
+        <p class="small mb-0">
+          Accelerometer, gyroscope, and ML predicted speed plots will populate automatically
+          after dataset loading and preprocessing are enabled.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="panel-card p-4 h-100">
+      <h2 class="h5 fw-bold mb-3">
+        <i class="bi bi-list-check text-primary me-2"></i>Backend Storage &amp; Package Status
+      </h2>
+      <div id="healthDiagnosticsOutput">
+        <div class="text-muted small">Fetching live backend diagnostics...</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}AI Speed Prediction{% endblock %}
+
+{% block content %}
+<!-- Scientific Integrity Notice -->
+<div class="alert alert-light border d-flex align-items-start gap-3 mb-4 small">
+  <i class="bi bi-shield-lock-fill text-primary fs-5 mt-1"></i>
+  <div>
+    <strong>Outage-Safe ML Policy:</strong> Models use <strong>only causal smartphone IMU window features</strong>
+    (accelerometer &amp; gyroscope). GNSS speed is used strictly as the training label and held-out evaluation
+    ground truth, and training/testing splits are separated by <strong>distinct trips</strong> to prevent data leakage.
+  </div>
+</div>
+
+<div id="speedActionAlert" class="mb-3"></div>
+
+<!-- Training & Trip-Split Configuration -->
+<div class="panel-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h5 fw-bold mb-0">
+      <i class="bi bi-cpu text-primary me-2"></i>Train &amp; Evaluate Speed Model (Trip-Level Split)
+    </h2>
+    <a href="{{ url_for('pages.dataset') }}" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-plus-circle me-1"></i> Add / Configure More Trips
+    </a>
+  </div>
+
+  <form id="speedTrainForm">
+    <div class="table-responsive mb-3">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Trip ID</th>
+            <th>Source File</th>
+            <th>Samples</th>
+            <th>Duration</th>
+            <th class="text-end">Split Role</th>
+          </tr>
+        </thead>
+        <tbody id="tripSplitTableBody">
+          <tr>
+            <td colspan="5" class="text-center text-muted small py-3">Loading configured trips...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row g-3 align-items-end mb-3">
+      <div class="col-md-5">
+        <label for="speedModelTypeSelect" class="form-label small fw-semibold">Scikit-learn Regressor</label>
+        <select id="speedModelTypeSelect" class="form-select form-select-sm"></select>
+      </div>
+      <div class="col-md-3">
+        <label for="speedWindowSecInput" class="form-label small fw-semibold">Causal Window (seconds)</label>
+        <input type="number" id="speedWindowSecInput" class="form-control form-control-sm" value="2.0" min="0.3" max="10.0" step="0.1">
+      </div>
+      <div class="col-md-4 d-flex flex-wrap gap-2">
+        <button type="submit" id="trainSpeedModelBtn" class="btn btn-primary btn-sm">
+          <i class="bi bi-play-fill me-1"></i> Train &amp; Save Joblib Model
+        </button>
+        <button type="button" id="predictActiveTripBtn" class="btn btn-outline-success btn-sm" disabled>
+          <i class="bi bi-lightning-charge me-1"></i> Predict Active Trip
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Measured Evaluation & Charts -->
+<div id="speedResultsWorkspace" class="d-none">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Held-Out Test RMSE</div>
+        <div class="kpi-value text-primary" id="speedKpiRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="speedKpiRmseSub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Held-Out Test MAE</div>
+        <div class="kpi-value" id="speedKpiMae">&mdash;</div>
+        <div class="small text-muted mt-1">Mean absolute speed error</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Held-Out R&sup2; Score</div>
+        <div class="kpi-value" id="speedKpiR2">&mdash;</div>
+        <div class="small text-muted mt-1">Explained speed variance</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Model Input Features</div>
+        <div class="kpi-value text-success" id="speedKpiFeatures">&mdash;</div>
+        <div class="small text-muted mt-1">Zero GNSS / odometry leakage</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-card p-4 mb-4">
+    <h3 class="h6 fw-bold mb-2">Model Artifact &amp; Feature Summary</h3>
+    <div id="speedModelSummaryBox"></div>
+  </div>
+
+  <div class="panel-card p-4 mb-4">
+    <h3 class="h6 fw-bold mb-2">Held-Out Test Trip: ML Predicted vs. Reference Speed</h3>
+    <div id="speedTestChart" style="height: 360px;"></div>
+  </div>
+
+  <div class="panel-card p-4 d-none" id="activePredictionCard">
+    <h3 class="h6 fw-bold mb-1">Active Preprocessed Trip Prediction</h3>
+    <p class="small text-muted mb-2" id="activePredictionMetaText"></p>
+    <div id="activePredictionChart" style="height: 340px;"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='js/speed_prediction.js') }}"></script>
+{% endblock %}

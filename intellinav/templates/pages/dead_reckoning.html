@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Dead Reckoning{% endblock %}
+
+{% block content %}
+<!-- Prerequisites Banner -->
+<div class="panel-card p-3 p-md-4 mb-4">
+  <h2 class="h6 fw-bold text-uppercase text-muted mb-2">
+    <i class="bi bi-compass text-primary me-1"></i>Dead Reckoning Pipeline Prerequisites
+  </h2>
+  <div id="drPrereqBanner">
+    <div class="small text-muted">Checking preprocessed IMU and ML speed predictions...</div>
+  </div>
+</div>
+
+<div id="drActionAlert" class="mb-3"></div>
+
+<!-- Outage Simulation & Kinematics Form -->
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-2">
+    <i class="bi bi-signpost-split text-primary me-2"></i>Simulated GNSS Outage &amp; Inertial Propagation
+  </h2>
+  <p class="small text-muted mb-3">
+    During the simulated outage window, GNSS coordinates and reference speed are strictly masked.
+    Position propagates exclusively from Phase 4 ML predicted speed and Phase 3 aligned gyroscope yaw rate.
+  </p>
+
+  <form id="deadReckoningForm">
+    <div class="row g-3 mb-3 align-items-end">
+      <div class="col-md-3">
+        <label for="drOutageStartInput" class="form-label small fw-semibold">Outage Start (s)</label>
+        <input type="number" step="0.1" id="drOutageStartInput" class="form-control form-control-sm" required>
+      </div>
+      <div class="col-md-3">
+        <label for="drOutageEndInput" class="form-label small fw-semibold">Outage End (s)</label>
+        <input type="number" step="0.1" id="drOutageEndInput" class="form-control form-control-sm" required>
+      </div>
+      <div class="col-md-3">
+        <label for="drGyroSignSelect" class="form-label small fw-semibold">Gyro Yaw Sign</label>
+        <select id="drGyroSignSelect" class="form-select form-select-sm">
+          <option value="1" selected>+1 (Standard ENU CCW +Z)</option>
+          <option value="-1">-1 (Inverted Axis)</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label for="drInitialHeadingInput" class="form-label small fw-semibold">Initial Bearing (&deg;, Optional)</label>
+        <input type="number" step="1" min="0" max="360" id="drInitialHeadingInput" class="form-control form-control-sm" placeholder="Auto from pre-outage GNSS">
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="drZuptCheck" checked>
+        <label class="form-check-label small" for="drZuptCheck">
+          Apply ZUPT zero-speed clamping during stationary intervals
+        </label>
+      </div>
+      <button type="submit" id="runDeadReckoningBtn" class="btn btn-primary btn-sm" disabled>
+        <i class="bi bi-play-fill me-1"></i> Run Dead Reckoning
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- Results & Plotly Trajectory Charts -->
+<div id="drResultsWorkspace" class="d-none">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Outage Duration</div>
+        <div class="kpi-value text-primary" id="drKpiOutageDur">&mdash;</div>
+        <div class="small text-muted mt-1">GNSS-denied interval</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">INS Outage Distance</div>
+        <div class="kpi-value" id="drKpiDistance">&mdash;</div>
+        <div class="small text-muted mt-1">Dead-reckoned path length</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Outage Horizontal RMSE</div>
+        <div class="kpi-value text-danger" id="drKpiRmse">&mdash;</div>
+        <div class="small text-muted mt-1">Measured vs. GNSS ground truth</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">End-of-Outage Drift</div>
+        <div class="kpi-value" id="drKpiEndErr">&mdash;</div>
+        <div class="small text-muted mt-1" id="drKpiEndErrSub">&mdash;</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-card p-3 px-4 mb-4 small text-muted" id="drSummaryText"></div>
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">2D Trajectory (Local East-North Meters)</h3>
+        <div id="drTrajectoryChart" style="height: 370px;"></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">Horizontal Position Drift vs. Time</h3>
+        <div id="drErrorChart" style="height: 370px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='js/dead_reckoning.js') }}"></script>
+{% endblock %}

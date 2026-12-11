@@ -1,0 +1,434 @@
+{
+  "description": "Baseline metrics captured before any modifications",
+  "configs_timing": {
+    "raw__S-S1.csv": {
+      "duration_seconds": 5174.5,
+      "median_dt_seconds": 0.1,
+      "estimated_hz": 10.0,
+      "monotonic_non_decreasing": true
+    },
+    "raw__S-S3a.csv": {
+      "duration_seconds": 2462.0,
+      "median_dt_seconds": 0.1,
+      "estimated_hz": 10.0,
+      "monotonic_non_decreasing": true
+    },
+    "raw__S-S3b.csv": {
+      "duration_seconds": -2026.41,
+      "median_dt_seconds": 0.1,
+      "estimated_hz": 10.0,
+      "monotonic_non_decreasing": false
+    }
+  },
+  "imu_preprocessing": {
+    "processed_at_utc": "2026-12-08T02:28:24.240542+00:00",
+    "source_filename": "S-S1.csv",
+    "source_folder": "raw",
+    "row_count": 51746,
+    "duration_seconds": 5174.499,
+    "sampling_rate_hz": 10.0,
+    "timestamp_diagnostics": {
+      "dropped_invalid_timestamps": 0,
+      "out_of_order_rows_reordered": 0,
+      "dropped_duplicate_timestamps": 0,
+      "t_min_sec": 0.0,
+      "t_max_sec": 5174.499,
+      "strictly_monotonic": true
+    },
+    "missing_interpolated_counts": {
+      "ACCELEROMETER X (m/s\u00b2)": 0,
+      "ACCELEROMETER Y (m/s\u00b2)": 0,
+      "ACCELEROMETER Z (m/s\u00b2)": 0,
+      "GYROSCOPE X (rad/s)": 0,
+      "GYROSCOPE Y (rad/s)": 0,
+      "GYROSCOPE Z (rad/s)": 0
+    },
+    "filter_options": {
+      "method": "butterworth",
+      "acc_filter": {
+        "applied_method": "butterworth",
+        "effective_cutoff_hz": 2.0,
+        "nyquist_hz": 5.0,
+        "order": 4
+      },
+      "gyro_filter": {
+        "applied_method": "butterworth",
+        "effective_cutoff_hz": 2.0,
+        "nyquist_hz": 5.0,
+        "order": 4
+      }
+    },
+    "noise_diagnostics": {
+      "acc_vibration_noise_rms": 0.83431,
+      "gyro_noise_rms": 0.08707,
+      "vibration_spike_count": 916,
+      "stationary_samples": 17699,
+      "stationary_ratio_pct": 34.2,
+      "gyro_bias_rad_s": [
+        0.00087,
+        -0.003347,
+        0.001263
+      ]
+    },
+    "orientation_alignment": {
+      "enabled": true,
+      "gravity_mode": "mapped_gravity_columns",
+      "mean_gravity_phone": [
+        -0.0002,
+        0.0,
+        9.8065
+      ],
+      "detected_tilt_deg": 0.0,
+      "yaw_offset_deg": 0.0,
+      "rotation_matrix": [
+        [
+          1.0,
+          0.0,
+          2e-05
+        ],
+        [
+          0.0,
+          1.0,
+          -0.0
+        ],
+        [
+          -2e-05,
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "output_file": "preprocessed_imu.csv"
+  },
+  "speed_model": {
+    "model_type": "random_forest",
+    "feature_count": 32,
+    "window_sec": 2.0,
+    "train_trips": [
+      "S-S3a"
+    ],
+    "test_trips": [
+      "S-S3b"
+    ],
+    "test_metrics": {
+      "rmse_ms": 1.0691,
+      "mae_ms": 0.8287,
+      "max_error_ms": 4.3181,
+      "r2_score": -0.6349,
+      "rmse_kmh": 3.849,
+      "mae_kmh": 2.983,
+      "baseline_mean_rmse_ms": 1.5771
+    },
+    "train_metrics": {
+      "rmse_ms": 0.3942,
+      "mae_ms": 0.2617,
+      "max_error_ms": 3.3322,
+      "r2_score": 0.941,
+      "rmse_kmh": 1.419,
+      "mae_kmh": 0.942,
+      "baseline_mean_rmse_ms": 1.6229
+    },
+    "active_trip_eval": {
+      "rmse_ms": 1.0529,
+      "mae_ms": 0.8605,
+      "max_error_ms": 4.0218,
+      "r2_score": 0.2423,
+      "rmse_kmh": 3.791,
+      "mae_kmh": 3.098,
+      "baseline_mean_rmse_ms": 1.2096
+    }
+  },
+  "dead_reckoning": {
+    "outage_start_sec": 1293.6,
+    "outage_end_sec": 3880.9,
+    "outage_duration_sec": 2587.3,
+    "initial_heading_deg_nav": 90.0,
+    "heading_source": "default_east",
+    "outage_metrics": {
+      "outage_ate_rmse_m": 1020.811,
+      "outage_mae_m": 865.209,
+      "outage_max_error_m": 1859.431,
+      "outage_end_error_m": 1416.622,
+      "ref_outage_distance_m": 18524.57,
+      "dr_outage_distance_m": 4011.8,
+      "drift_pct_of_distance": 7.65
+    }
+  },
+  "ekf_fusion": {
+    "parameters": {
+      "gnss_noise_std_m": 3.0,
+      "speed_noise_std_ms": 0.8,
+      "gyro_noise_std_rad_s": 0.026,
+      "process_pos_noise_m": 0.21,
+      "gyro_bias_rw_std": 0.0021
+    },
+    "peak_uncertainty_std_m": 32579.061,
+    "recovery_final_uncertainty_std_m": 0.634,
+    "final_estimated_gyro_bias_rad_s": 0.041678,
+    "metrics": {
+      "full_trip": {
+        "ekf": {
+          "rmse_m": 1002.158,
+          "mae_m": 643.572,
+          "max_m": 2253.869
+        },
+        "dead_reckoning": {
+          "rmse_m": 1176.022,
+          "mae_m": 885.53,
+          "max_m": 2531.721
+        }
+      },
+      "outage_window": {
+        "ekf": {
+          "rmse_m": 1416.849,
+          "mae_m": 1264.338,
+          "max_m": 2253.869
+        },
+        "dead_reckoning": {
+          "rmse_m": 1020.811,
+          "mae_m": 865.209,
+          "max_m": 1859.431
+        }
+      },
+      "post_recovery": {
+        "ekf": {
+          "rmse_m": 29.033,
+          "mae_m": 18.531,
+          "max_m": 135.074
+        },
+        "dead_reckoning": {
+          "rmse_m": 1856.915,
+          "mae_m": 1811.774,
+          "max_m": 2531.721
+        }
+      }
+    }
+  },
+  "map_matching": {
+    "snap_rate_pct": 98.62,
+    "mean_snap_distance_m": 10.663,
+    "osm_source": "overpass_live",
+    "osm_way_count": 4337,
+    "metrics": {
+      "full_trip": {
+        "map_matched": {
+          "rmse_m": 1000.884,
+          "mae_m": 643.091,
+          "max_m": 2254.414
+        },
+        "source": {
+          "rmse_m": 1002.158,
+          "mae_m": 643.572,
+          "max_m": 2253.869
+        },
+        "dead_reckoning": {
+          "rmse_m": 1176.022,
+          "mae_m": 885.53,
+          "max_m": 2531.721
+        }
+      },
+      "outage_window": {
+        "map_matched": {
+          "rmse_m": 1415.04,
+          "mae_m": 1262.49,
+          "max_m": 2254.414
+        },
+        "source": {
+          "rmse_m": 1416.849,
+          "mae_m": 1264.338,
+          "max_m": 2253.869
+        },
+        "dead_reckoning": {
+          "rmse_m": 1020.811,
+          "mae_m": 865.209,
+          "max_m": 1859.431
+        }
+      },
+      "post_recovery": {
+        "map_matched": {
+          "rmse_m": 29.283,
+          "mae_m": 19.343,
+          "max_m": 135.084
+        },
+        "source": {
+          "rmse_m": 29.033,
+          "mae_m": 18.531,
+          "max_m": 135.074
+        },
+        "dead_reckoning": {
+          "rmse_m": 1856.915,
+          "mae_m": 1811.774,
+          "max_m": 2531.721
+        }
+      }
+    }
+  },
+  "performance_report_summary": {
+    "trajectory_segments": {
+      "pre_outage": {
+        "dead_reckoning": {
+          "sample_count": 12937,
+          "rmse_m": 0.0,
+          "mae_m": 0.0,
+          "p95_m": 0.0,
+          "max_m": 0.0,
+          "end_error_m": 0.0
+        },
+        "ekf": {
+          "sample_count": 12937,
+          "rmse_m": 38.97,
+          "mae_m": 27.082,
+          "p95_m": 87.75,
+          "max_m": 160.157,
+          "end_error_m": 18.841
+        },
+        "map_matched": {
+          "sample_count": 12937,
+          "rmse_m": 39.28,
+          "mae_m": 28.041,
+          "p95_m": 87.946,
+          "max_m": 160.644,
+          "end_error_m": 19.142
+        }
+      },
+      "outage_window": {
+        "dead_reckoning": {
+          "sample_count": 25873,
+          "rmse_m": 1020.811,
+          "mae_m": 865.209,
+          "p95_m": 1761.174,
+          "max_m": 1859.431,
+          "end_error_m": 1416.622
+        },
+        "ekf": {
+          "sample_count": 25873,
+          "rmse_m": 1416.849,
+          "mae_m": 1264.338,
+          "p95_m": 2189.419,
+          "max_m": 2253.869,
+          "end_error_m": 928.245
+        },
+        "map_matched": {
+          "sample_count": 25873,
+          "rmse_m": 1415.04,
+          "mae_m": 1262.49,
+          "p95_m": 2179.013,
+          "max_m": 2254.414,
+          "end_error_m": 929.079
+        }
+      },
+      "post_recovery": {
+        "dead_reckoning": {
+          "sample_count": 12936,
+          "rmse_m": 1856.915,
+          "mae_m": 1811.774,
+          "p95_m": 2468.824,
+          "max_m": 2531.721,
+          "end_error_m": 2386.43
+        },
+        "ekf": {
+          "sample_count": 12936,
+          "rmse_m": 29.033,
+          "mae_m": 18.531,
+          "p95_m": 67.261,
+          "max_m": 135.074,
+          "end_error_m": 1.321
+        },
+        "map_matched": {
+          "sample_count": 12936,
+          "rmse_m": 29.283,
+          "mae_m": 19.343,
+          "p95_m": 67.757,
+          "max_m": 135.084,
+          "end_error_m": 5.864
+        }
+      },
+      "full_trip": {
+        "dead_reckoning": {
+          "sample_count": 51746,
+          "rmse_m": 1176.022,
+          "mae_m": 885.53,
+          "p95_m": 2263.573,
+          "max_m": 2531.721,
+          "end_error_m": 2386.43
+        },
+        "ekf": {
+          "sample_count": 51746,
+          "rmse_m": 1002.158,
+          "mae_m": 643.572,
+          "p95_m": 2121.758,
+          "max_m": 2253.869,
+          "end_error_m": 1.321
+        },
+        "map_matched": {
+          "sample_count": 51746,
+          "rmse_m": 1000.884,
+          "mae_m": 643.091,
+          "p95_m": 2106.156,
+          "max_m": 2254.414,
+          "end_error_m": 5.864
+        }
+      }
+    },
+    "improvements": {
+      "ekf_vs_dr_full_rmse_reduction_pct": 14.78,
+      "ekf_vs_dr_recovery_rmse_reduction_pct": 98.44,
+      "mm_vs_dr_outage_rmse_reduction_pct": -38.62,
+      "mm_vs_ekf_full_rmse_reduction_pct": 0.13
+    },
+    "outage_sweep": [
+      {
+        "duration_sec": 10.0,
+        "status": "measured",
+        "outage_start_sec": 776.17,
+        "outage_end_sec": 786.17,
+        "dr_outage_distance_m": 16.87,
+        "dr_outage_rmse_m": 89.13,
+        "dr_outage_end_error_m": 193.694,
+        "dr_drift_pct_of_distance": 109.53,
+        "ekf_outage_rmse_m": 85.003,
+        "ekf_post_recovery_rmse_m": 31.841,
+        "ekf_peak_uncertainty_std_m": 3.0
+      },
+      {
+        "duration_sec": 20.0,
+        "status": "measured",
+        "outage_start_sec": 776.17,
+        "outage_end_sec": 796.17,
+        "dr_outage_distance_m": 34.54,
+        "dr_outage_rmse_m": 165.008,
+        "dr_outage_end_error_m": 302.721,
+        "dr_drift_pct_of_distance": 112.63,
+        "ekf_outage_rmse_m": 152.395,
+        "ekf_post_recovery_rmse_m": 31.899,
+        "ekf_peak_uncertainty_std_m": 3.0
+      },
+      {
+        "duration_sec": 30.0,
+        "status": "measured",
+        "outage_start_sec": 776.17,
+        "outage_end_sec": 806.17,
+        "dr_outage_distance_m": 53.91,
+        "dr_outage_rmse_m": 226.488,
+        "dr_outage_end_error_m": 333.907,
+        "dr_drift_pct_of_distance": 110.3,
+        "ekf_outage_rmse_m": 200.585,
+        "ekf_post_recovery_rmse_m": 31.877,
+        "ekf_peak_uncertainty_std_m": 4.502
+      },
+      {
+        "duration_sec": 60.0,
+        "status": "measured",
+        "outage_start_sec": 776.17,
+        "outage_end_sec": 836.17,
+        "dr_outage_distance_m": 112.82,
+        "dr_outage_rmse_m": 256.737,
+        "dr_outage_end_error_m": 216.718,
+        "dr_drift_pct_of_distance": 44.25,
+        "ekf_outage_rmse_m": 207.709,
+        "ekf_post_recovery_rmse_m": 31.87,
+        "ekf_peak_uncertainty_std_m": 8.899
+      }
+    ]
+  }
+}

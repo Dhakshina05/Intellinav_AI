@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}IMU Sensor Monitoring{% endblock %}
+
+{% block content %}
+<!-- Active Dataset Context -->
+<div class="panel-card p-3 p-md-4 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h6 fw-bold text-uppercase text-muted mb-0">
+      <i class="bi bi-activity text-primary me-1"></i>IMU Preprocessing Source
+    </h2>
+    <a href="{{ url_for('pages.dataset') }}" class="btn btn-sm btn-outline-secondary">
+      Change Dataset
+    </a>
+  </div>
+  <div id="imuActiveDatasetBanner">
+    <div class="small text-muted">Checking active dataset...</div>
+  </div>
+</div>
+
+<div id="imuActionAlert" class="mb-3"></div>
+
+<!-- Preprocessing & Alignment Controls -->
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-2">
+    <i class="bi bi-sliders text-primary me-2"></i>Noise Reduction &amp; Orientation Alignment Controls
+  </h2>
+  <p class="small text-muted mb-3">
+    Processes strictly smartphone IMU signals (never using GNSS columns). Butterworth cutoffs are automatically
+    validated against the dataset Nyquist frequency ($f_s / 2$).
+  </p>
+
+  <form id="imuPreprocessForm">
+    <div class="row g-3 mb-3">
+      <div class="col-md-3">
+        <label for="filterMethodSelect" class="form-label small fw-semibold">Denoising Filter</label>
+        <select id="filterMethodSelect" class="form-select form-select-sm">
+          <option value="butterworth" selected>Butterworth Low-Pass (Zero-Phase)</option>
+          <option value="savgol">Savitzky-Golay Smoothing</option>
+          <option value="moving_avg">Moving Average</option>
+          <option value="none">None (Raw Only)</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label for="cutoffHzInput" class="form-label small fw-semibold">Cutoff Frequency (Hz)</label>
+        <input type="number" step="0.1" min="0.2" max="50" value="2.0" id="cutoffHzInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-3">
+        <label for="filterOrderInput" class="form-label small fw-semibold">Filter Order (1–8)</label>
+        <input type="number" min="1" max="8" value="4" id="filterOrderInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-3">
+        <label for="windowSizeInput" class="form-label small fw-semibold">Smoothing Window (Samples)</label>
+        <input type="number" min="3" max="101" step="2" value="7" id="windowSizeInput" class="form-control form-control-sm">
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3 align-items-end">
+      <div class="col-md-4">
+        <label for="gravitySourceSelect" class="form-label small fw-semibold">Gravity Reference Source</label>
+        <select id="gravitySourceSelect" class="form-select form-select-sm">
+          <option value="auto" selected>Auto (Mapped Gravity if present, else LPF)</option>
+          <option value="lpf">Low-Pass Estimated Gravity</option>
+          <option value="mapped">Mapped Gravity Columns Only</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label for="yawOffsetInput" class="form-label small fw-semibold">Manual Yaw Alignment (&deg;)</label>
+        <input type="number" step="1" min="-180" max="180" value="0" id="yawOffsetInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-5 d-flex flex-wrap gap-3 pb-1">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="alignOrientationCheck" checked>
+          <label class="form-check-label small" for="alignOrientationCheck">
+            Align Phone Tilt (+Z Gravity Leveling)
+          </label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="removeGyroBiasCheck" checked>
+          <label class="form-check-label small" for="removeGyroBiasCheck">
+            Remove Stationary Gyro Bias
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <button type="submit" id="runImuPreprocessBtn" class="btn btn-primary btn-sm">
+      <i class="bi bi-play-fill me-1"></i> Run IMU Preprocessing
+    </button>
+  </form>
+</div>
+
+<!-- Results & Interactive Plotly Charts (Hidden until preprocessed) -->
+<div id="imuResultsWorkspace" class="d-none">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Sampling Rate</div>
+        <div class="kpi-value text-primary" id="imuKpiRate">&mdash;</div>
+        <div class="small text-muted mt-1">Measured from timestamps</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Accel Vibration RMS</div>
+        <div class="kpi-value" id="imuKpiAccNoise">&mdash;</div>
+        <div class="small text-muted mt-1">High-frequency residual removed</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Stationary (ZUPT)</div>
+        <div class="kpi-value text-success" id="imuKpiZupt">&mdash;</div>
+        <div class="small text-muted mt-1">Detected zero-motion samples</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Detected Phone Tilt</div>
+        <div class="kpi-value" id="imuKpiTilt">&mdash;</div>
+        <div class="small text-muted mt-1">Angle from vertical gravity axis</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-card p-4 mb-4">
+    <h3 class="h6 fw-bold mb-2">Signal Conditioning &amp; Alignment Diagnostics</h3>
+    <div id="imuDiagnosticsDetails"></div>
+    <div class="small text-muted mt-2" id="imuChartDownsampleNote"></div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="panel-card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h3 class="h6 fw-bold mb-0">Accelerometer: Raw vs. Denoised &amp; Aligned</h3>
+          <select id="accAxisSelect" class="form-select form-select-sm w-auto">
+            <option value="x" selected>X Axis</option>
+            <option value="y">Y Axis</option>
+            <option value="z">Z Axis</option>
+            <option value="all">All 3 Axes</option>
+          </select>
+        </div>
+        <div id="accComparisonChart" style="height: 340px;"></div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="panel-card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h3 class="h6 fw-bold mb-0">Gyroscope: Raw vs. Unbiased &amp; Aligned</h3>
+          <select id="gyroAxisSelect" class="form-select form-select-sm w-auto">
+            <option value="x">X Axis</option>
+            <option value="y">Y Axis</option>
+            <option value="z" selected>Z Axis (Yaw Rate)</option>
+            <option value="all">All 3 Axes</option>
+          </select>
+        </div>
+        <div id="gyroComparisonChart" style="height: 340px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='js/imu_monitoring.js') }}"></script>
+{% endblock %}

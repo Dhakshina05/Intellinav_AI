@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}OpenStreetMap Map Matching{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endblock %}
+
+{% block content %}
+<!-- Prerequisites Banner -->
+<div class="panel-card p-3 p-md-4 mb-4">
+  <h2 class="h6 fw-bold text-uppercase text-muted mb-2">
+    <i class="bi bi-geo-alt text-primary me-1"></i>OpenStreetMap Map Matching Prerequisites
+  </h2>
+  <div id="mmPrereqBanner">
+    <div class="small text-muted">Checking Phase 5/6 trajectories and GNSS coordinates...</div>
+  </div>
+</div>
+
+<div id="mmActionAlert" class="mb-3"></div>
+
+<!-- Map Matching Configuration Form -->
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-2">
+    <i class="bi bi-sign-turn-right text-primary me-2"></i>OSM Overpass Road Network &amp; Viterbi HMM Matcher
+  </h2>
+  <p class="small text-muted mb-3">
+    Fetches real drivable OpenStreetMap road segments around the trip bounding box and snaps the
+    selected trajectory onto the most plausible road sequence using spatial + heading HMM matching.
+  </p>
+
+  <form id="mapMatchingForm">
+    <div class="row g-3 mb-3">
+      <div class="col-md-4 col-lg-3">
+        <label for="mmSourceSelect" class="form-label small fw-semibold">Source Trajectory</label>
+        <select id="mmSourceSelect" class="form-select form-select-sm">
+          <option value="ekf" selected>EKF Fused (Phase 6)</option>
+          <option value="dead_reckoning">Pure Dead Reckoning (Phase 5)</option>
+        </select>
+      </div>
+      <div class="col-md-4 col-lg-2">
+        <label for="mmMaxSnapInput" class="form-label small fw-semibold">Max Snap (m)</label>
+        <input type="number" step="1" min="5" max="250" value="50" id="mmMaxSnapInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-4 col-lg-2">
+        <label for="mmSigmaZInput" class="form-label small fw-semibold">Spatial &sigma; (m)</label>
+        <input type="number" step="1" min="1" max="100" value="12" id="mmSigmaZInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-6 col-lg-2">
+        <label for="mmHeadingWeightInput" class="form-label small fw-semibold">Heading Weight</label>
+        <input type="number" step="0.1" min="0" max="20" value="1.5" id="mmHeadingWeightInput" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <label for="mmBboxPadInput" class="form-label small fw-semibold">OSM BBox Padding (m)</label>
+        <input type="number" step="10" min="20" max="2000" value="150" id="mmBboxPadInput" class="form-control form-control-sm">
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="mmRefreshOsmCheck">
+        <label class="form-check-label small" for="mmRefreshOsmCheck">
+          Refresh OpenStreetMap roads from Overpass API (bypass local cache)
+        </label>
+      </div>
+      <button type="submit" id="runMapMatchingBtn" class="btn btn-primary btn-sm" disabled>
+        <i class="bi bi-pin-map-fill me-1"></i> Fetch OSM Roads &amp; Run Map Matching
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- Results & Interactive Leaflet Workspace -->
+<div id="mmResultsWorkspace" class="d-none">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Road Snap Rate</div>
+        <div class="kpi-value text-primary" id="mmKpiSnapRate">&mdash;</div>
+        <div class="small text-muted mt-1" id="mmKpiSnapCount">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Mean Snap Correction</div>
+        <div class="kpi-value" id="mmKpiMeanSnap">&mdash;</div>
+        <div class="small text-muted mt-1" id="mmKpiMaxSnap">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Map-Matched Full RMSE</div>
+        <div class="kpi-value text-success" id="mmKpiFullRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="mmKpiFullSub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Outage Window RMSE</div>
+        <div class="kpi-value text-info" id="mmKpiOutageRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="mmKpiOutageSub">&mdash;</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet Map Panel -->
+  <div class="panel-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h3 class="h6 fw-bold mb-1">Interactive OpenStreetMap Trajectory Comparison</h3>
+        <div class="small text-muted" id="mmMapSummary">&mdash;</div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 small">
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input mm-layer-toggle" type="checkbox" data-layer="osm" checked>
+          <span class="form-check-label">OSM Roads</span>
+        </label>
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input mm-layer-toggle" type="checkbox" data-layer="ref" checked>
+          <span class="form-check-label">GNSS Truth</span>
+        </label>
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input mm-layer-toggle" type="checkbox" data-layer="dr" checked>
+          <span class="form-check-label">Pure DR</span>
+        </label>
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input mm-layer-toggle" type="checkbox" data-layer="src" checked>
+          <span class="form-check-label">Source (EKF/DR)</span>
+        </label>
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input mm-layer-toggle" type="checkbox" data-layer="mm" checked>
+          <span class="form-check-label fw-semibold text-success">Map-Matched</span>
+        </label>
+      </div>
+    </div>
+
+    <div id="osmMapContainer" style="height: 460px; border-radius: 0.5rem; border: 1px solid #e2e8f0; background: #f8fafc;"></div>
+    <div class="d-flex flex-wrap gap-3 small text-muted mt-2">
+      <span><span style="display:inline-block;width:14px;height:3px;background:#0f172a;vertical-align:middle;"></span> GNSS Ground Truth</span>
+      <span><span style="display:inline-block;width:14px;height:3px;border-top:2px dotted #dc2626;vertical-align:middle;"></span> Pure Dead Reckoning</span>
+      <span><span style="display:inline-block;width:14px;height:3px;border-top:2px dashed #0284c7;vertical-align:middle;"></span> Source Trajectory</span>
+      <span><span style="display:inline-block;width:14px;height:4px;background:#16a34a;vertical-align:middle;"></span> Map-Matched Path</span>
+      <span><span style="display:inline-block;width:14px;height:2px;background:#94a3b8;vertical-align:middle;"></span> OSM Drivable Ways</span>
+    </div>
+  </div>
+
+  <!-- Segment Comparison & Matched Road Names -->
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-3">Positioning Error Comparison (Map-Matched vs. Source vs. Pure DR)</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Trip Segment</th>
+                <th>Map-Matched RMSE</th>
+                <th>Source RMSE</th>
+                <th>Pure DR RMSE</th>
+                <th>Map-Matched MAE</th>
+                <th>Map-Matched Max</th>
+              </tr>
+            </thead>
+            <tbody id="mmMetricsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">Matched OpenStreetMap Roads</h3>
+        <p class="small text-muted mb-2">Named OSM ways traversed along the matched trajectory:</p>
+        <div id="mmRoadNamesBox" class="d-flex flex-wrap gap-1"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='js/map_matching.js') }}"></script>
+{% endblock %}

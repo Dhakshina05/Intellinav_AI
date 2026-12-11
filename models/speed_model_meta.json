@@ -1,0 +1,108 @@
+{
+  "trained_at_utc": "2026-12-11T05:18:51.042279+00:00",
+  "model_type": "random_forest",
+  "model_label": "Random Forest Regressor (Scikit-learn)",
+  "window_sec": 2.0,
+  "feature_count": 32,
+  "feature_names": [
+    "acc_x",
+    "acc_y",
+    "acc_z",
+    "acc_horiz_mag",
+    "acc_total_mag",
+    "gyro_x",
+    "gyro_y",
+    "gyro_z",
+    "gyro_total_mag",
+    "stationary_flag",
+    "acc_horiz_mean_short",
+    "acc_horiz_std_short",
+    "acc_horiz_rms_short",
+    "gyro_total_rms_short",
+    "acc_x_mean",
+    "acc_x_std",
+    "acc_y_mean",
+    "acc_y_std",
+    "acc_z_std",
+    "acc_horiz_mean",
+    "acc_horiz_std",
+    "acc_horiz_max",
+    "acc_horiz_rms",
+    "acc_total_rms",
+    "jerk_horiz_rms",
+    "gyro_x_std",
+    "gyro_y_std",
+    "gyro_z_mean",
+    "gyro_z_std",
+    "gyro_z_abs_mean",
+    "gyro_total_rms",
+    "stationary_ratio"
+  ],
+  "train_trips": [
+    "S-S3a"
+  ],
+  "test_trips": [
+    "S-S3b"
+  ],
+  "train_trip_keys": [
+    "raw::S-S3a.csv::S-S3a"
+  ],
+  "test_trip_keys": [
+    "raw::S-S3b.csv::S-S3b"
+  ],
+  "train_samples": 24621,
+  "test_samples": 6813,
+  "test_metrics": {
+    "rmse_ms": 3.8425,
+    "mae_ms": 2.9751,
+    "max_error_ms": 15.4219,
+    "r2_score": -0.6295,
+    "rmse_kmh": 13.833,
+    "mae_kmh": 10.71,
+    "baseline_mean_rmse_ms": 5.6775
+  },
+  "train_metrics": {
+    "rmse_ms": 1.4156,
+    "mae_ms": 0.9389,
+    "max_error_ms": 11.3398,
+    "r2_score": 0.9413,
+    "rmse_kmh": 5.096,
+    "mae_kmh": 3.38,
+    "baseline_mean_rmse_ms": 5.8425
+  },
+  "top_features": [
+    {
+      "feature": "acc_z_std",
+      "importance": 0.3567
+    },
+    {
+      "feature": "gyro_total_rms",
+      "importance": 0.1582
+    },
+    {
+      "feature": "gyro_x_std",
+      "importance": 0.0996
+    },
+    {
+      "feature": "acc_x_mean",
+      "importance": 0.071
+    },
+    {
+      "feature": "acc_y_mean",
+      "importance": 0.0431
+    },
+    {
+      "feature": "gyro_z_std",
+      "importance": 0.0328
+    },
+    {
+      "feature": "acc_horiz_max",
+      "importance": 0.0279
+    },
+    {
+      "feature": "acc_total_rms",
+      "importance": 0.0246
+    }
+  ],
+  "model_file": "speed_model.joblib"
+}

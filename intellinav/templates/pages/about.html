@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}About Project{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="panel-card p-4 mb-4">
+      <h2 class="h4 fw-bold mb-2">{{ app_name }}</h2>
+      <p class="text-muted mb-3">{{ app_tagline }}</p>
+      <p class="small">
+        <strong>IntelliNav AI</strong> is a final-year engineering project designed to maintain reliable
+        vehicle localization when Global Navigation Satellite System (GNSS/GPS) signals are degraded or
+        completely unavailable (e.g., tunnels, underpasses, dense urban canyons). By processing smartphone
+        Inertial Measurement Unit (IMU) streams with signal conditioning, machine learning speed estimation,
+        inertial dead reckoning, Extended Kalman Filter (EKF) sensor fusion, and OpenStreetMap map matching,
+        the system bridges outages seamlessly and re-converges when GNSS returns.
+      </p>
+
+      <h3 class="h6 fw-bold mt-4 mb-2">Core Scientific Safeguards</h3>
+      <ul class="small mb-0">
+        <li class="mb-1"><strong>No Data Leakage:</strong> Training and evaluation splits are separated by distinct trips/drives.</li>
+        <li class="mb-1"><strong>Outage Realism:</strong> Unavailable GNSS or external vehicle odometry are never fed as live inputs during simulated outages.</li>
+        <li class="mb-1"><strong>Empirical Transparency:</strong> Real model predictions and ground-truth evaluations are strictly separated from illustrative visualizations.</li>
+        <li><strong>Schema Fidelity:</strong> The IO-VNBD dataset will be inspected directly before defining column mappings.</li>
+      </ul>
+    </div>
+
+    <div class="panel-card p-4">
+      <h3 class="h5 fw-bold mb-3">8-Phase Incremental Build Plan</h3>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 1 &mdash; Flask Backend &amp; Website Layout (Complete)</div>
+        <div class="text-muted small">App factory, 10 page routes, health/module APIs, responsive Bootstrap 5 shell, unit tests.</div>
+      </div>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 2 &mdash; IO-VNBD Inspection &amp; Configurable Data Loader (Complete)</div>
+        <div class="text-muted small">Inspected real IO-VNBD schema, added CSV/TXT/JSON upload validation, sample trip fetcher, and column mapper.</div>
+      </div>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 3 &mdash; IMU Preprocessing &amp; Orientation Handling (Complete)</div>
+        <div class="text-muted small">SciPy Butterworth/SavGol noise reduction, stationary gyro bias removal, tilt leveling, and Plotly charts.</div>
+      </div>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 4 &mdash; AI-Based Speed Prediction (Complete)</div>
+        <div class="text-muted small">Trip-split causal IMU feature engineering, Scikit-learn models, and Joblib persistence.</div>
+      </div>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 5 &mdash; Inertial Dead Reckoning (Complete)</div>
+        <div class="text-muted small">Simulated GNSS outage windows, ENU kinematic propagation, and drift evaluation.</div>
+      </div>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 6 &mdash; GNSS/INS Extended Kalman Filter Fusion (Complete)</div>
+        <div class="text-muted small">5-state EKF prediction, outage covariance propagation, and GNSS recovery updates.</div>
+      </div>
+      <div class="pipeline-step active-step">
+        <div class="fw-semibold small">Phase 7 &mdash; OpenStreetMap Map Matching (Complete)</div>
+        <div class="text-muted small">Overpass road-network querying, Viterbi HMM snapping, and interactive Leaflet map overlays.</div>
+      </div>
+      <div class="pipeline-step active-step mb-0">
+        <div class="fw-semibold small">Phase 8 &mdash; Ground-Truth Performance Analysis (Complete)</div>
+        <div class="text-muted small">Quantitative RMSE, MAE, P95, multi-duration outage stress sweep, and JSON/CSV export.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="panel-card p-4 mb-4">
+      <h3 class="h5 fw-bold mb-3">Technology Stack</h3>
+      <ul class="list-group list-group-flush small">
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Backend</span><strong>Python Flask</strong>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Frontend</span><strong>HTML5, CSS3, JS, Bootstrap 5</strong>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Processing</span><strong>NumPy, Pandas, SciPy</strong>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Machine Learning</span><strong>Scikit-learn &amp; Joblib</strong>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Charts &amp; Maps</span><strong>Plotly / Chart.js &amp; Leaflet OSM</strong>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Dataset</span>
+          <a href="https://github.com/onyekpeu/IO-VNBD" target="_blank" rel="noopener noreferrer" class="fw-semibold">
+            IO-VNBD
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    <div class="panel-card p-4">
+      <h3 class="h6 fw-bold mb-2">Quick Actions</h3>
+      <div class="d-grid gap-2">
+        <a href="{{ url_for('pages.dashboard') }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-speedometer2 me-1"></i> Open Dashboard
+        </a>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-action="refresh-health">
+          <i class="bi bi-heart-pulse me-1"></i> Check Backend Health
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

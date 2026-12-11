@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Performance Analysis{% endblock %}
+
+{% block content %}
+<!-- Pipeline Readiness Banner -->
+<div class="panel-card p-3 p-md-4 mb-4">
+  <h2 class="h6 fw-bold text-uppercase text-muted mb-2">
+    <i class="bi bi-bar-chart-line text-primary me-1"></i>Ground-Truth Evaluation Prerequisites
+  </h2>
+  <div id="perfPrereqBanner">
+    <div class="small text-muted">Checking Phases 3&ndash;7 pipeline artifacts...</div>
+  </div>
+</div>
+
+<div id="perfActionAlert" class="mb-3"></div>
+
+<!-- Benchmark Configuration Form -->
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-2">
+    <i class="bi bi-clipboard2-data text-primary me-2"></i>Scientific Performance &amp; Outage Stress Benchmark
+  </h2>
+  <p class="small text-muted mb-3">
+    Computes empirical RMSE, MAE, 95th-percentile, and end-of-outage drift from real pipeline outputs
+    without fabricated numbers. Optionally sweeps multiple GNSS outage durations in isolation.
+  </p>
+
+  <form id="perfEvaluateForm">
+    <div class="row g-3 mb-3 align-items-end">
+      <div class="col-md-6">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" id="perfSweepCheck" checked>
+          <label class="form-check-label small fw-semibold" for="perfSweepCheck">
+            Run Multi-Duration Outage Stress Sweep (isolated from saved Phase 5/6 results)
+          </label>
+        </div>
+        <label for="perfDurationsInput" class="form-label small text-muted mb-1">
+          Outage Durations to Benchmark (seconds, comma-separated)
+        </label>
+        <input type="text" id="perfDurationsInput" class="form-control form-control-sm" value="10, 20, 30, 60">
+      </div>
+      <div class="col-md-6 d-flex flex-wrap justify-content-md-end gap-2">
+        <button type="submit" id="runPerfBtn" class="btn btn-primary btn-sm" disabled>
+          <i class="bi bi-play-fill me-1"></i> Generate Ground-Truth Report
+        </button>
+        <a href="/api/performance/export?format=json" id="exportJsonBtn" class="btn btn-outline-secondary btn-sm disabled" aria-disabled="true">
+          <i class="bi bi-filetype-json me-1"></i> Export JSON
+        </a>
+        <a href="/api/performance/export?format=csv" id="exportCsvBtn" class="btn btn-outline-secondary btn-sm disabled" aria-disabled="true">
+          <i class="bi bi-filetype-csv me-1"></i> Export CSV
+        </a>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Benchmark Results Workspace -->
+<div id="perfResultsWorkspace" class="d-none">
+  <div class="alert alert-light border small mb-4" id="perfTransparencyBanner"></div>
+
+  <!-- 4 Summary KPIs -->
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Held-Out ML Speed RMSE</div>
+        <div class="kpi-value text-primary" id="perfKpiSpeedRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="perfKpiSpeedSub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Pure DR Outage RMSE</div>
+        <div class="kpi-value text-danger" id="perfKpiDrOutRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="perfKpiDrOutSub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">EKF Full-Trip RMSE</div>
+        <div class="kpi-value text-info" id="perfKpiEkfFullRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="perfKpiEkfSub">&mdash;</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+      <div class="kpi-tile">
+        <div class="kpi-label">Map-Matched Full RMSE</div>
+        <div class="kpi-value text-success" id="perfKpiMmFullRmse">&mdash;</div>
+        <div class="small text-muted mt-1" id="perfKpiMmSub">&mdash;</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Segment Benchmark Table -->
+  <div class="panel-card p-4 mb-4">
+    <h3 class="h6 fw-bold mb-3">Ground-Truth Trajectory Error Breakdown (Meters)</h3>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Segment</th>
+            <th>Method</th>
+            <th>Samples</th>
+            <th>RMSE (m)</th>
+            <th>MAE (m)</th>
+            <th>P95 (m)</th>
+            <th>Max (m)</th>
+            <th>End Error (m)</th>
+          </tr>
+        </thead>
+        <tbody id="perfSegmentTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Plotly Charts -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-5">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">RMSE Comparison by Trip Segment</h3>
+        <div id="perfSegmentBarChart" style="height: 360px;"></div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="panel-card p-4 h-100">
+        <h3 class="h6 fw-bold mb-2">Horizontal Positioning Error Over Time</h3>
+        <div id="perfErrorTimeChart" style="height: 360px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Duration Outage Sweep Section -->
+  <div id="perfSweepSection" class="d-none">
+    <div class="row g-4">
+      <div class="col-lg-6">
+        <div class="panel-card p-4 h-100">
+          <h3 class="h6 fw-bold mb-2">Outage Duration Sensitivity Sweep (10s / 20s / 30s / 60s)</h3>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Outage (s)</th>
+                  <th>DR RMSE (m)</th>
+                  <th>DR End Drift (m)</th>
+                  <th>EKF Outage RMSE (m)</th>
+                  <th>EKF Recovery RMSE (m)</th>
+                </tr>
+              </thead>
+              <tbody id="perfSweepTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="panel-card p-4 h-100">
+          <h3 class="h6 fw-bold mb-2">Outage Drift Growth vs. Outage Duration</h3>
+          <div id="perfSweepChart" style="height: 300px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="{{ url_for('static', filename='js/performance.js') }}"></script>
+{% endblock %}

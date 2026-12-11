@@ -1,0 +1,14 @@
+{# Reusable layout block for modules scheduled in Phase 2+ #}
+<div class="alert alert-info d-flex align-items-start gap-3 mb-4" role="alert">
+  <i class="bi bi-hourglass-split fs-4 mt-1"></i>
+  <div>
+    <h2 class="h6 fw-bold mb-1">
+      {{ page_meta.title }} &mdash; Scheduled for Phase {{ page_meta.phase }}
+    </h2>
+    <p class="mb-0 small">
+      Phase 1 establishes the Flask backend, navigation shell, and system diagnostics.
+      No synthetic data or fabricated predictions are displayed here until the Phase {{ page_meta.phase }}
+      scientific pipeline is implemented and verified.
+    </p>
+  </div>
+</div>

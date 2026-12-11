@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ error_title or "Server Error" }}{% endblock %}
+
+{% block content %}
+<div class="panel-card p-4 p-md-5 text-center mx-auto" style="max-width: 640px;">
+  <div class="display-4 fw-bold text-danger mb-2">{{ error_code or 500 }}</div>
+  <h2 class="h4 fw-bold mb-2">{{ error_title or "Internal Server Error" }}</h2>
+  <p class="text-muted mb-4">
+    {{ error_message or "An unexpected server error occurred." }}
+  </p>
+  <div class="d-flex justify-content-center gap-2 flex-wrap">
+    <a href="{{ url_for('pages.home') }}" class="btn btn-primary">
+      <i class="bi bi-house-door me-1"></i> Return Home
+    </a>
+    <button type="button" class="btn btn-outline-secondary" data-action="refresh-health">
+      <i class="bi bi-arrow-clockwise me-1"></i> Check Backend Health
+    </button>
+  </div>
+</div>
+{% endblock %}
