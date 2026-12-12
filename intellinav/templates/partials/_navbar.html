@@ -39,8 +39,12 @@
         {% if auth_enabled %}
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% endif %}
-        <button type="submit" class="btn btn-outline-secondary btn-sm d-none d-xl-inline-flex">
-          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Clear trip
+        <button type="submit"
+                class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                aria-label="Clear selected trip"
+                title="Clear selected trip">
+          <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+          <span class="d-none d-sm-inline">Clear trip</span>
         </button>
       </form>
     {% else %}

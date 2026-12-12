@@ -96,6 +96,40 @@ class TestAdministratorAuthentication(unittest.TestCase):
         self.assertEqual(logout.status_code, 302)
         self.assertEqual(self.client.get("/api/health").status_code, 401)
 
+    def test_clear_trip_control_is_visible_and_clears_authenticated_session(self):
+        login_token = self._login_csrf_token()
+        login = self.client.post(
+            "/login",
+            data={
+                "username": "admin",
+                "password": "correct-horse-battery",
+                "csrf_token": login_token,
+            },
+        )
+        self.assertEqual(login.status_code, 302)
+
+        with self.client.session_transaction() as browser_session:
+            browser_session[DATASET_SESSION_KEY] = True
+
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'aria-label="Clear selected trip"', page.data)
+        csrf_match = re.search(rb'<meta name="csrf-token" content="([^"]+)"', page.data)
+        self.assertIsNotNone(csrf_match)
+
+        cleared = self.client.post(
+            "/api/dataset/clear-session",
+            data={"csrf_token": csrf_match.group(1).decode("ascii")},
+        )
+        self.assertEqual(cleared.status_code, 302)
+        self.assertTrue(cleared.headers["Location"].endswith("/"))
+        with self.client.session_transaction() as browser_session:
+            self.assertNotIn(DATASET_SESSION_KEY, browser_session)
+
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertNotIn(b'aria-label="Clear selected trip"', home.data)
+
 
 if __name__ == "__main__":
     unittest.main()

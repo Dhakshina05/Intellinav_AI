@@ -196,7 +196,11 @@ def create_app(config_name: str = "development") -> Flask:
             if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
                 expected_token = session.get("csrf_token")
                 supplied_token = request.headers.get("X-CSRF-Token")
-                if supplied_token is None and request.endpoint in {"auth.login", "auth.logout"}:
+                if supplied_token is None and request.endpoint in {
+                    "auth.login",
+                    "auth.logout",
+                    "dataset_api.clear_dataset_session",
+                }:
                     supplied_token = request.form.get("csrf_token")
                 if (
                     not isinstance(expected_token, str)
