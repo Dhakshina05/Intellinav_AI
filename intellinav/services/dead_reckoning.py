@@ -457,7 +457,17 @@ def load_dead_reckoning_status_and_series(
             "meta": None,
             "series": None,
         }
-    df = pd.read_csv(csv_path)
+    chart_columns = {
+        "t_sec",
+        "gnss_available",
+        "dr_east_m",
+        "dr_north_m",
+        "dr_speed_ms",
+        "ref_east_m",
+        "ref_north_m",
+        "pos_error_m",
+    }
+    df = pd.read_csv(csv_path, usecols=lambda column: column in chart_columns)
     step = max(1, len(df) // max_points)
     v = df.iloc[::step].reset_index(drop=True)
 

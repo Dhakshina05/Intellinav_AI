@@ -9,6 +9,7 @@ from intellinav.routes.dead_reckoning_api import dead_reckoning_api_bp
 from intellinav.routes.fusion_api import fusion_api_bp
 from intellinav.routes.map_matching_api import map_matching_api_bp
 from intellinav.routes.performance_api import performance_api_bp
+from intellinav.routes.auth import auth_bp
 
 __all__ = [
     "pages_bp",
@@ -20,4 +21,5 @@ __all__ = [
     "fusion_api_bp",
     "map_matching_api_bp",
     "performance_api_bp",
+    "auth_bp",
 ]

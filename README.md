@@ -77,10 +77,25 @@ python -m unittest discover -s tests -v
 ```
 
 ### 4. Start the Flask development server
+
+Configure the single administrator account before starting the website. Do not commit these values or share the administrator password:
+```powershell
+$env:SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")
+$env:ADMIN_USERNAME = "admin"
+$env:ADMIN_PASSWORD_HASH = (python -c "import getpass; from werkzeug.security import generate_password_hash; print(generate_password_hash(getpass.getpass('Admin password: ')))")
+```
+
+The application refuses to start with authentication enabled if the signing key or password hash is missing. All authenticated browser sessions use the same administrator workspace; do not share the credentials. The built-in Flask server is for local development only. Use a production WSGI server behind HTTPS for deployment.
+
+Each sign-in starts with no selected trip. Upload or inspect a file, confirm its column mapping, and configure it before trip analysis is available. When switching to a newly configured trip, previous derived outputs and model artifacts are preserved under `data/processed/history/` and are not reused for the new analysis. **Clear trip** hides the current trip for the browser session without deleting its source file. The top bar's clock is local system time; dataset timestamps are shown only with selected trip data.
+
 ```powershell
 python app.py
 ```
-Then open your browser to: **http://127.0.0.1:5000**
+Then sign in at: **http://127.0.0.1:5000/login**
+
+The automated test configuration disables authentication intentionally. Production and development configurations require the environment variables above.
+Versioned CSS and JavaScript assets are cached immutably by browsers. Bump `APP_VERSION` in `config.py` whenever changing those assets so clients fetch the updated files.
 
 ---
 
@@ -94,9 +109,12 @@ Inspecting `https://github.com/onyekpeu/IO-VNBD` directly confirmed:
 ---
 
 ## Implemented Scientific Pipeline (Phases 3–8)
-- **Phase 3:** IMU preprocessing, vibration noise reduction, and phone orientation alignment.
-- **Phase 4:** Trip-split ML speed estimation (Scikit-learn + Joblib) using IMU-only outage features.
+- **Phase 3:** IMU preprocessing, optional compass-to-GNSS-course mount-yaw calibration, and shock-like vibration diagnostics. Flagged events suppress the corresponding ML speed update in fusion; vibration events are not pothole labels.
+- **Phase 4:** Trip-split ML speed estimation (Scikit-learn + Joblib) using IMU-only outage features. The displayed ensemble spread is uncalibrated and is not a confidence interval.
 - **Phase 5:** Inertial dead reckoning and simulated GNSS outage propagation.
-- **Phase 6:** Extended Kalman Filter (EKF) GNSS/INS sensor fusion and recovery.
-- **Phase 7:** OpenStreetMap road-network map matching with Leaflet.
+- **Phase 6:** Extended Kalman Filter (EKF) GNSS/INS fusion and recovery. Speed-measurement variance can incorporate the speed model's uncalibrated ensemble spread. The planar model assumes zero lateral velocity by construction; it does not apply an independent lateral-velocity sensor update.
+- **Phase 7:** OpenStreetMap road-network matching with a heading-aware Viterbi HMM and a Leaflet visualization with recorded-track playback.
 - **Phase 8:** Ground-truth performance benchmarking (RMSE, MAE, P95, outage duration sweep, JSON/CSV export).
+
+### Website-only operating boundary
+This application processes uploaded or locally available datasets in a Flask website. The map vehicle marker replays a recorded trajectory; it is not a live phone connection. The current site is not a native mobile app and does not provide on-phone/edge processing, a guaranteed 10 Hz streaming loop, or millisecond GNSS handover. Compass yaw calibration is an optional fixed mount-offset estimate from an initial moving calibration window, not continuous phone-orientation tracking. Validate model performance on held-out trips before making accuracy claims.

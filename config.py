@@ -6,6 +6,7 @@ and defines shared paths for datasets, uploaded files, and saved ML models.
 """
 
 from pathlib import Path
+from datetime import timedelta
 import os
 
 # Base directory of the IntelliNav_AI project
@@ -15,14 +16,20 @@ BASE_DIR = Path(__file__).resolve().parent
 class BaseConfig:
     """Common configuration shared across all environments."""
 
-    # Secret key used by Flask for session signing and flash messages.
-    # In production, always override this via the SECRET_KEY environment variable.
-    SECRET_KEY = os.environ.get("SECRET_KEY", "intellinav-dev-secret-key-change-me")
+    # Authentication is enabled by default; configure all three environment variables.
+    SECRET_KEY = os.environ.get("SECRET_KEY")
+    ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME")
+    ADMIN_PASSWORD_HASH = os.environ.get("ADMIN_PASSWORD_HASH")
+    AUTH_ENABLED = True
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = False
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=1)
 
     # Project metadata displayed across templates and API responses
     APP_NAME = "IntelliNav AI"
     APP_TAGLINE = "Intelligent Dead Reckoning System for Seamless Navigation"
-    APP_VERSION = "0.8.0-phase8"
+    APP_VERSION = "0.8.2-phase8"
 
     # Storage directories
     DATA_DIR = BASE_DIR / "data"
@@ -39,7 +46,7 @@ class BaseConfig:
 class DevelopmentConfig(BaseConfig):
     """Configuration for local development."""
 
-    DEBUG = True
+    DEBUG = False
     TESTING = False
 
 
@@ -49,6 +56,8 @@ class TestingConfig(BaseConfig):
     DEBUG = False
     TESTING = True
     WTF_CSRF_ENABLED = False
+    AUTH_ENABLED = False
+    SECRET_KEY = "testing-only-secret-key"
 
 
 class ProductionConfig(BaseConfig):
@@ -56,6 +65,7 @@ class ProductionConfig(BaseConfig):
 
     DEBUG = False
     TESTING = False
+    SESSION_COOKIE_SECURE = True
 
 
 # Lookup map used by the Flask application factory

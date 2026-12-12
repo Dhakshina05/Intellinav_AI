@@ -10,6 +10,7 @@ scheduled for an upcoming implementation phase.
 import json
 from pathlib import Path
 from flask import Blueprint, current_app, render_template
+from intellinav.dataset_session import has_active_dataset_session
 from intellinav.services.dataset_loader import load_active_dataset_config
 
 pages_bp = Blueprint("pages", __name__)
@@ -162,8 +163,11 @@ def home():
     """Render Page 1: Home page."""
     processed_dir = Path(current_app.config["PROCESSED_DATA_DIR"])
     models_dir = Path(current_app.config["MODELS_DIR"])
-    active_dataset = load_active_dataset_config(processed_dir)
-    speed_model_meta = _load_json_if_exists(models_dir / "speed_model_meta.json")
+    dataset_active = has_active_dataset_session()
+    active_dataset = load_active_dataset_config(processed_dir) if dataset_active else None
+    speed_model_meta = (
+        _load_json_if_exists(models_dir / "speed_model_meta.json") if dataset_active else None
+    )
     return render_template(
         "pages/home.html",
         active_page="home",
@@ -178,13 +182,18 @@ def dashboard():
     """Render Page 2: Navigation dashboard."""
     processed_dir = Path(current_app.config["PROCESSED_DATA_DIR"])
     models_dir = Path(current_app.config["MODELS_DIR"])
-    active_dataset = load_active_dataset_config(processed_dir)
-    speed_model_meta = _load_json_if_exists(models_dir / "speed_model_meta.json")
-    predicted_speed_meta = _load_json_if_exists(processed_dir / "predicted_speed_meta.json")
-    dr_meta = _load_json_if_exists(processed_dir / "dead_reckoning_meta.json")
-    fusion_meta = _load_json_if_exists(processed_dir / "ekf_fusion_meta.json")
-    mm_meta = _load_json_if_exists(processed_dir / "map_matching_meta.json")
-    perf_meta = _load_json_if_exists(processed_dir / "performance_report.json")
+    dataset_active = has_active_dataset_session()
+    active_dataset = load_active_dataset_config(processed_dir) if dataset_active else None
+    speed_model_meta = (
+        _load_json_if_exists(models_dir / "speed_model_meta.json") if dataset_active else None
+    )
+    predicted_speed_meta = (
+        _load_json_if_exists(processed_dir / "predicted_speed_meta.json") if dataset_active else None
+    )
+    dr_meta = _load_json_if_exists(processed_dir / "dead_reckoning_meta.json") if dataset_active else None
+    fusion_meta = _load_json_if_exists(processed_dir / "ekf_fusion_meta.json") if dataset_active else None
+    mm_meta = _load_json_if_exists(processed_dir / "map_matching_meta.json") if dataset_active else None
+    perf_meta = _load_json_if_exists(processed_dir / "performance_report.json") if dataset_active else None
     return render_template(
         "pages/dashboard.html",
         active_page="dashboard",

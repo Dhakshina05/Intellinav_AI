@@ -3,10 +3,14 @@ Dataset upload, inspection, and schema configuration REST API (Phase 2).
 """
 
 from pathlib import Path
-from flask import Blueprint, current_app, jsonify, request
+from datetime import datetime, timezone
+import shutil
+
+from flask import Blueprint, current_app, flash, jsonify, redirect, request, session, url_for
 import requests
 from werkzeug.utils import secure_filename
 
+from intellinav.dataset_session import DATASET_SESSION_KEY, has_active_dataset_session
 from intellinav.services.dataset_loader import (
     DatasetValidationError,
     IOVNBD_SAMPLE_CATALOG,
@@ -17,6 +21,43 @@ from intellinav.services.dataset_loader import (
 )
 
 dataset_api_bp = Blueprint("dataset_api", __name__, url_prefix="/api/dataset")
+
+_ANALYSIS_ARTIFACTS = (
+    ("processed", "preprocessed_imu.csv"),
+    ("processed", "preprocessed_imu_meta.json"),
+    ("processed", "predicted_speed.csv"),
+    ("processed", "predicted_speed_meta.json"),
+    ("processed", "speed_test_predictions.csv"),
+    ("processed", "dead_reckoning.csv"),
+    ("processed", "dead_reckoning_meta.json"),
+    ("processed", "ekf_fusion.csv"),
+    ("processed", "ekf_fusion_meta.json"),
+    ("processed", "map_matched.csv"),
+    ("processed", "map_matching_meta.json"),
+    ("processed", "performance_report.json"),
+    ("models", "speed_model.joblib"),
+    ("models", "speed_model_meta.json"),
+)
+
+
+def _archive_previous_analysis() -> None:
+    """Move prior derived outputs aside so a new trip cannot inherit stale results."""
+    processed_dir = Path(current_app.config["PROCESSED_DATA_DIR"])
+    models_dir = Path(current_app.config["MODELS_DIR"])
+    existing = [
+        (kind, (processed_dir if kind == "processed" else models_dir) / name)
+        for kind, name in _ANALYSIS_ARTIFACTS
+    ]
+    existing = [(kind, path) for kind, path in existing if path.is_file()]
+    if not existing:
+        return
+
+    archive_name = datetime.now(timezone.utc).strftime("analysis-%Y%m%dT%H%M%S%fZ")
+    archive_dir = processed_dir / "history" / archive_name
+    for kind, source_path in existing:
+        destination_dir = archive_dir / kind
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(source_path), str(destination_dir / source_path.name))
 
 
 def _get_dirs() -> tuple[Path, Path, Path]:
@@ -32,7 +73,10 @@ def _get_dirs() -> tuple[Path, Path, Path]:
 def get_dataset_files():
     """List files in data/raw and data/uploads plus active dataset configuration."""
     raw_dir, uploads_dir, processed_dir = _get_dirs()
-    return jsonify(list_available_datasets(raw_dir, uploads_dir, processed_dir)), 200
+    result = list_available_datasets(raw_dir, uploads_dir, processed_dir)
+    if not has_active_dataset_session():
+        result["active_dataset"] = None
+    return jsonify(result), 200
 
 
 @dataset_api_bp.route("/upload", methods=["POST"])
@@ -162,7 +206,17 @@ def configure_active_dataset():
     except DatasetValidationError as exc:
         return jsonify({"error": "Configuration Validation Error", "message": str(exc)}), 400
 
+    _archive_previous_analysis()
+    session[DATASET_SESSION_KEY] = True
     return jsonify({"status": "configured", "active_dataset": config_record}), 200
+
+
+@dataset_api_bp.route("/clear-session", methods=("POST",))
+def clear_dataset_session():
+    """Hide the current trip and analysis results without deleting source data."""
+    session.pop(DATASET_SESSION_KEY, None)
+    flash("Trip context cleared. Select and configure a dataset to begin a new analysis.", "info")
+    return redirect(url_for("pages.home"))
 
 
 @dataset_api_bp.route("/fetch-iovnbd-sample", methods=["POST"])

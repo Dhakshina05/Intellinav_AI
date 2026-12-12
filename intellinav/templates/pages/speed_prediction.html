@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}AI Speed Prediction{% endblock %}
 
+{% block extra_css %}
+{% if dataset_active %}
+<link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <!-- Scientific Integrity Notice -->
 <div class="alert alert-light border d-flex align-items-start gap-3 mb-4 small">
@@ -63,6 +69,22 @@
         </button>
       </div>
     </div>
+    <div class="row g-3 align-items-end">
+      <div class="col-md-4">
+        <label for="speedYawAlignmentModeSelect" class="form-label small fw-semibold">Training Yaw Alignment</label>
+        <select id="speedYawAlignmentModeSelect" class="form-select form-select-sm">
+          <option value="manual" selected>Manual/default orientation</option>
+          <option value="compass_to_drive">Compass-calibrated to GNSS course</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label for="speedCompassWindowInput" class="form-label small fw-semibold">Compass Calibration Window (s)</label>
+        <input type="number" id="speedCompassWindowInput" class="form-control form-control-sm" value="10" min="1" max="60" step="0.5">
+      </div>
+      <div class="col-md-5 small text-muted">
+        Compass mode requires magnetometer X/Y/Z and GNSS speed/course mappings on each selected trip.
+      </div>
+    </div>
   </form>
 </div>
 
@@ -118,6 +140,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<script src="{{ url_for('static', filename='js/speed_prediction.js') }}"></script>
+{% if dataset_active %}
+<script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+{% endif %}
+<script defer src="{{ url_for('static', filename='js/speed_prediction.js', v=app_version) }}"></script>
 {% endblock %}

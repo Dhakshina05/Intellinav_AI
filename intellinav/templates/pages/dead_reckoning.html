@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Dead Reckoning{% endblock %}
 
+{% block extra_css %}
+{% if dataset_active %}
+<link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <!-- Prerequisites Banner -->
 <div class="panel-card p-3 p-md-4 mb-4">
@@ -114,6 +120,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<script src="{{ url_for('static', filename='js/dead_reckoning.js') }}"></script>
+{% if dataset_active %}
+<script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+{% endif %}
+<script defer src="{{ url_for('static', filename='js/dead_reckoning.js', v=app_version) }}"></script>
 {% endblock %}

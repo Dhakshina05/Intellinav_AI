@@ -127,6 +127,16 @@ def extract_imu_window_features(
     acc_total = np.sqrt(ax**2 + ay**2 + az**2)
     gyro_total = np.sqrt(gx**2 + gy**2 + gz**2)
     abs_gz = gz.abs()
+    vibration_rms = (
+        pd.to_numeric(imu_df["acc_vibration_rms"], errors="coerce").fillna(0.0)
+        if "acc_vibration_rms" in imu_df.columns
+        else pd.Series(0.0, index=imu_df.index)
+    )
+    vibration_event = (
+        pd.to_numeric(imu_df["vibration_event"], errors="coerce").fillna(0.0)
+        if "vibration_event" in imu_df.columns
+        else pd.Series(0.0, index=imu_df.index)
+    )
 
     # Instantaneous causal jerk magnitude
     jerk_horiz = acc_horiz.diff().fillna(0.0) * fs
@@ -152,6 +162,8 @@ def extract_imu_window_features(
             "acc_horiz_std_short": acc_horiz.rolling(win_short, min_periods=1).std().fillna(0.0),
             "acc_horiz_rms_short": _rms(acc_horiz, win_short),
             "gyro_total_rms_short": _rms(gyro_total, win_short),
+            "vibration_rms_mean_short": vibration_rms.rolling(win_short, min_periods=1).mean(),
+            "vibration_event_ratio_short": vibration_event.rolling(win_short, min_periods=1).mean(),
             # Primary causal window statistics
             "acc_x_mean": ax.rolling(win_long, min_periods=1).mean(),
             "acc_x_std": ax.rolling(win_long, min_periods=1).std().fillna(0.0),
@@ -271,6 +283,27 @@ def _compute_regression_metrics(
     }
 
 
+def _predict_speed_with_uncertainty(
+    pipeline: Pipeline,
+    features: pd.DataFrame,
+    fallback_std_ms: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return non-negative speed predictions and a model-dispersion estimate in m/s."""
+    predictions = np.asarray(pipeline.predict(features), dtype=float)
+    regressor = pipeline.named_steps["regressor"]
+    estimators = getattr(regressor, "estimators_", None)
+    if estimators is not None and len(estimators) > 1:
+        scaled_features = pipeline.named_steps["scaler"].transform(features)
+        member_predictions = np.vstack(
+            [estimator.predict(scaled_features) for estimator in estimators]
+        )
+        uncertainty = np.std(member_predictions, axis=0, ddof=1)
+    else:
+        uncertainty = np.full(len(features), fallback_std_ms, dtype=float)
+    uncertainty = np.maximum(np.nan_to_num(uncertainty, nan=fallback_std_ms), 0.0)
+    return np.clip(predictions, 0.0, None), uncertainty
+
+
 def train_and_evaluate_speed_model(
     raw_dir: Path,
     uploads_dir: Path,
@@ -356,8 +389,16 @@ def train_and_evaluate_speed_model(
     pipeline = _build_regressor(model_type)
     pipeline.fit(x_train, y_train)
 
-    y_pred_test = np.clip(pipeline.predict(x_test), 0.0, None)
-    y_pred_train = np.clip(pipeline.predict(x_train), 0.0, None)
+    raw_train_predictions = np.asarray(pipeline.predict(x_train), dtype=float)
+    training_residual_std_ms = float(
+        np.sqrt(mean_squared_error(y_train, raw_train_predictions))
+    )
+    y_pred_train, _ = _predict_speed_with_uncertainty(
+        pipeline, x_train, training_residual_std_ms
+    )
+    y_pred_test, y_pred_test_std = _predict_speed_with_uncertainty(
+        pipeline, x_test, training_residual_std_ms
+    )
 
     train_mean = float(np.mean(y_train))
     test_metrics = _compute_regression_metrics(y_test, y_pred_test, train_mean)
@@ -392,6 +433,21 @@ def train_and_evaluate_speed_model(
         "test_trip_keys": test_trip_keys,
         "train_samples": int(len(y_train)),
         "test_samples": int(len(y_test)),
+        "training_residual_std_ms": round(training_residual_std_ms, 4),
+        "speed_uncertainty_method": (
+            "per-tree prediction standard deviation (uncalibrated)"
+            if hasattr(pipeline.named_steps["regressor"], "estimators_")
+            else "training residual RMSE (uncalibrated)"
+        ),
+        "preprocess_options": {
+            "yaw_alignment_mode": str((preprocess_options or {}).get("yaw_alignment_mode", "manual")),
+            "compass_calibration_duration_sec": float(
+                (preprocess_options or {}).get("compass_calibration_duration_sec", 10.0)
+            ),
+            "compass_min_speed_ms": float(
+                (preprocess_options or {}).get("compass_min_speed_ms", 3.0)
+            ),
+        },
         "test_metrics": test_metrics,
         "train_metrics": train_metrics,
         "top_features": top_features,
@@ -416,6 +472,7 @@ def train_and_evaluate_speed_model(
             "t_sec": t_test,
             "ref_speed_ms": np.round(y_test, 4),
             "pred_speed_ms": np.round(y_pred_test, 4),
+            "pred_speed_std_ms": np.round(y_pred_test_std, 4),
         }
     )
     test_pred_df.to_csv(processed_dir / "speed_test_predictions.csv", index=False)
@@ -447,6 +504,21 @@ def predict_speed_for_active_trip(
     bundle = joblib.load(model_path)
     imu_df = pd.read_csv(imu_csv)
     imu_meta = json.loads(imu_meta_path.read_text(encoding="utf-8"))
+    trained_preprocess = bundle.get("meta", {}).get("preprocess_options")
+    active_preprocess = imu_meta.get("processing_options") or {}
+    if trained_preprocess:
+        active_defaults = {
+            "yaw_alignment_mode": "manual",
+            "compass_calibration_duration_sec": 10.0,
+            "compass_min_speed_ms": 3.0,
+        }
+        for key in ("yaw_alignment_mode", "compass_calibration_duration_sec", "compass_min_speed_ms"):
+            active_value = active_preprocess.get(key, active_defaults[key])
+            if trained_preprocess.get(key) != active_value:
+                raise SpeedModelError(
+                    "Active IMU preprocessing does not match the model's training settings "
+                    f"for '{key}'. Re-run Phase 3 with matching options or retrain the model."
+                )
 
     t_vals = pd.to_numeric(imu_df["t_sec"], errors="coerce").to_numpy(dtype=float)
     if len(t_vals) < 4 or not np.all(np.isfinite(t_vals)) or t_vals[0] < 0.0 or np.any(np.diff(t_vals) <= 0):
@@ -463,13 +535,17 @@ def predict_speed_for_active_trip(
     if feature_names != bundle["feature_names"]:
         feat_df = feat_df[bundle["feature_names"]]
 
-    preds = np.clip(bundle["pipeline"].predict(feat_df), 0.0, None)
+    residual_std = float(bundle["meta"].get("training_residual_std_ms", 0.0))
+    preds, pred_std = _predict_speed_with_uncertainty(
+        bundle["pipeline"], feat_df, residual_std
+    )
 
     out_df = pd.DataFrame(
         {
             "t_sec": imu_df["t_sec"],
             "trip_id": imu_df["trip_id"] if "trip_id" in imu_df.columns else "active",
             "pred_speed_ms": np.round(preds, 4),
+            "pred_speed_std_ms": np.round(pred_std, 4),
         }
     )
 
@@ -495,6 +571,8 @@ def predict_speed_for_active_trip(
         "sample_count": int(len(out_df)),
         "mean_pred_speed_ms": round(float(np.mean(preds)), 3),
         "max_pred_speed_ms": round(float(np.max(preds)), 3),
+        "mean_pred_speed_std_ms": round(float(np.mean(pred_std)), 4),
+        "speed_uncertainty_method": bundle["meta"].get("speed_uncertainty_method"),
         "evaluation_vs_reference": eval_metrics,
     }
     (processed_dir / "predicted_speed_meta.json").write_text(
@@ -523,7 +601,15 @@ def load_speed_status_and_series(
     test_series = None
     test_csv = processed_dir / "speed_test_predictions.csv"
     if test_csv.is_file():
-        df_t = pd.read_csv(test_csv)
+        test_columns = {
+            "sample_idx",
+            "trip_id",
+            "t_sec",
+            "ref_speed_ms",
+            "pred_speed_ms",
+            "pred_speed_std_ms",
+        }
+        df_t = pd.read_csv(test_csv, usecols=lambda column: column in test_columns)
         step = max(1, len(df_t) // max_points)
         v = df_t.iloc[::step]
         test_series = {
@@ -532,6 +618,11 @@ def load_speed_status_and_series(
             "t_sec": v["t_sec"].round(2).tolist(),
             "ref_speed_ms": v["ref_speed_ms"].round(3).tolist(),
             "pred_speed_ms": v["pred_speed_ms"].round(3).tolist(),
+            "pred_speed_std_ms": (
+                v["pred_speed_std_ms"].round(3).tolist()
+                if "pred_speed_std_ms" in v.columns
+                else None
+            ),
         }
 
     active_pred_meta = None
@@ -540,12 +631,23 @@ def load_speed_status_and_series(
     pred_csv = processed_dir / "predicted_speed.csv"
     if pred_meta_path.is_file() and pred_csv.is_file():
         active_pred_meta = json.loads(pred_meta_path.read_text(encoding="utf-8"))
-        df_p = pd.read_csv(pred_csv)
+        prediction_columns = {
+            "t_sec",
+            "pred_speed_ms",
+            "pred_speed_std_ms",
+            "ref_speed_ms",
+        }
+        df_p = pd.read_csv(pred_csv, usecols=lambda column: column in prediction_columns)
         step = max(1, len(df_p) // max_points)
         vp = df_p.iloc[::step]
         active_pred_series = {
             "t_sec": vp["t_sec"].round(2).tolist(),
             "pred_speed_ms": vp["pred_speed_ms"].round(3).tolist(),
+            "pred_speed_std_ms": (
+                vp["pred_speed_std_ms"].round(3).tolist()
+                if "pred_speed_std_ms" in vp.columns
+                else None
+            ),
             "ref_speed_ms": (
                 [None if pd.isna(x) else round(float(x), 3) for x in vp["ref_speed_ms"]]
                 if "ref_speed_ms" in vp.columns

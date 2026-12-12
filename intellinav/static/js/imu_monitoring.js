@@ -79,6 +79,7 @@
       const accFilt = meta.filter_options.acc_filter || {};
       const bias = meta.noise_diagnostics.gyro_bias_rad_s || [0, 0, 0];
       const grav = meta.orientation_alignment.mean_gravity_phone || [0, 0, 0];
+      const yawCalibration = meta.orientation_alignment.yaw_calibration || {};
 
       detailsEl.innerHTML = `
         <div class="row g-3 small">
@@ -99,7 +100,12 @@
               <li>Gravity Estimation Mode: <code>${escapeHtml(meta.orientation_alignment.gravity_mode)}</code></li>
               <li>Mean Phone Gravity Vector: <code>[${grav.map((v) => escapeHtml(v)).join(", ")}]</code> m/s&sup2;</li>
               <li>Orientation Alignment Applied: <strong>${meta.orientation_alignment.enabled ? "Yes (Leveled +Z Up)" : "Disabled"}</strong></li>
-              <li>Manual Yaw Offset: <strong>${escapeHtml(meta.orientation_alignment.yaw_offset_deg)}&deg;</strong></li>
+              <li>Yaw Alignment: <strong>${escapeHtml(meta.orientation_alignment.yaw_alignment_mode || "manual")}</strong>
+                (<strong>${escapeHtml(meta.orientation_alignment.yaw_offset_deg)}&deg;</strong>)</li>
+              ${yawCalibration.calibrated
+                ? `<li>Compass Calibration: <strong>${escapeHtml(yawCalibration.sample_count)} moving samples</strong>,
+                    concentration ${escapeHtml(yawCalibration.circular_concentration)}</li>`
+                : ""}
             </ul>
           </div>
         </div>
@@ -220,6 +226,10 @@
           align_orientation: Boolean(document.getElementById("alignOrientationCheck")?.checked),
           gravity_source: document.getElementById("gravitySourceSelect")?.value || "auto",
           yaw_offset_deg: Number(document.getElementById("yawOffsetInput")?.value || 0),
+          yaw_alignment_mode: document.getElementById("yawAlignmentModeSelect")?.value || "manual",
+          compass_calibration_duration_sec: Number(
+            document.getElementById("compassCalibrationDurationInput")?.value || 10
+          ),
           remove_gyro_bias: Boolean(document.getElementById("removeGyroBiasCheck")?.checked),
         };
 
@@ -253,10 +263,21 @@
     document.getElementById("gyroAxisSelect")?.addEventListener("change", () => {
       if (lastSeries) renderCharts(lastSeries);
     });
+
+    const yawModeSelect = document.getElementById("yawAlignmentModeSelect");
+    const yawOffsetInput = document.getElementById("yawOffsetInput");
+    const calibrationWindowInput = document.getElementById("compassCalibrationDurationInput");
+    const updateYawControls = () => {
+      const compassMode = yawModeSelect?.value === "compass_to_drive";
+      if (yawOffsetInput) yawOffsetInput.disabled = Boolean(compassMode);
+      if (calibrationWindowInput) calibrationWindowInput.disabled = !compassMode;
+    };
+    yawModeSelect?.addEventListener("change", updateYawControls);
+    updateYawControls();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     initControls();
-    loadInitialStatus();
+    if (document.body.dataset.datasetActive === "true") loadInitialStatus();
   });
 })();

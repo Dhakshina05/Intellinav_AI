@@ -8,6 +8,99 @@
   "use strict";
 
   const SIDEBAR_STORAGE_KEY = "intellinav_sidebar_collapsed";
+  const THEME_STORAGE_KEY = "intellinav_theme";
+
+  function initThemeToggle() {
+    const button = document.getElementById("themeToggle");
+    if (!button) return;
+
+    const icon = button.querySelector("i");
+    const applyTheme = (theme) => {
+      document.documentElement.dataset.theme = theme;
+      const dark = theme === "dark";
+      button.setAttribute("aria-pressed", String(dark));
+      button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      button.title = dark ? "Switch to light theme" : "Switch to dark theme";
+      if (icon) icon.className = dark ? "bi bi-sun" : "bi bi-moon-stars";
+    };
+
+    applyTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light");
+    button.addEventListener("click", () => {
+      const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+      applyTheme(nextTheme);
+    });
+  }
+
+  function initLocalClock() {
+    const clock = document.getElementById("localClock");
+    if (!clock) return;
+
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+    const updateClock = () => {
+      const now = new Date();
+      clock.textContent = formatter.format(now);
+      clock.dateTime = now.toISOString();
+    };
+    updateClock();
+    window.setInterval(updateClock, 1000);
+  }
+
+  function initScrollReveals() {
+    const targets = document.querySelectorAll("[data-reveal]");
+    if (!targets.length) return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || !("IntersectionObserver" in window)) {
+      targets.forEach((target) => target.classList.add("is-visible"));
+      return;
+    }
+
+    document.documentElement.classList.add("motion-enabled");
+    const observer = new IntersectionObserver(
+      (entries, activeObserver) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            activeObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -24px 0px" }
+    );
+    targets.forEach((target) => observer.observe(target));
+  }
+
+  function initializeAuthenticatedFetch() {
+    const tokenElement = document.querySelector('meta[name="csrf-token"]');
+    if (!tokenElement || !tokenElement.content) return;
+
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+      const requestUrl = new URL(input instanceof Request ? input.url : input, window.location.href);
+      const requestMethod = String(
+        init.method || (input instanceof Request ? input.method : "GET")
+      ).toUpperCase();
+      const unsafeMethod = ["POST", "PUT", "PATCH", "DELETE"].includes(requestMethod);
+
+      if (requestUrl.origin !== window.location.origin || !unsafeMethod) {
+        return originalFetch(input, init);
+      }
+
+      const sourceHeaders = init.headers || (input instanceof Request ? input.headers : undefined);
+      const headers = new Headers(sourceHeaders);
+      headers.set("X-CSRF-Token", tokenElement.content);
+      return originalFetch(input, { ...init, headers }).then((response) => {
+        if (response.status === 401 && requestUrl.pathname.startsWith("/api/")) {
+          window.location.assign("/login");
+        }
+        return response;
+      });
+    };
+  }
 
   /**
    * Toggle desktop sidebar visibility and persist preference in localStorage.
@@ -110,7 +203,7 @@
       <div class="mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <span class="fw-semibold">Installed Scientific &amp; Web Packages</span>
-          <span class="text-muted small">Checked UTC: ${escapeHtml(data.timestamp_utc)}</span>
+          <span class="text-muted small">Live system check</span>
         </div>
         <div>${libBadges}</div>
       </div>
@@ -198,6 +291,10 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    initThemeToggle();
+    initLocalClock();
+    initScrollReveals();
+    initializeAuthenticatedFetch();
     initSidebarToggle();
     initDiagnosticControls();
     refreshBackendHealth();

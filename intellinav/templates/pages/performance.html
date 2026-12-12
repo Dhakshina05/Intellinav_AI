@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Performance Analysis{% endblock %}
 
+{% block extra_css %}
+{% if dataset_active %}
+<link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <!-- Pipeline Readiness Banner -->
 <div class="panel-card p-3 p-md-4 mb-4">
@@ -161,6 +167,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<script src="{{ url_for('static', filename='js/performance.js') }}"></script>
+{% if dataset_active %}
+<script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+{% endif %}
+<script defer src="{{ url_for('static', filename='js/performance.js', v=app_version) }}"></script>
 {% endblock %}

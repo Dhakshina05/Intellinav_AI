@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from intellinav import create_app
+from intellinav.dataset_session import DATASET_SESSION_KEY
 
 
 def _build_tilted_noisy_csv(n_samples: int = 80, fs: float = 10.0, tilt_deg: float = 30.0) -> str:
@@ -52,9 +53,12 @@ class TestPhase3IMUPreprocessing(unittest.TestCase):
         self.app.config["RAW_DATA_DIR"] = root / "raw"
         self.app.config["UPLOAD_FOLDER"] = root / "uploads"
         self.app.config["PROCESSED_DATA_DIR"] = root / "processed"
-        for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR"):
+        self.app.config["MODELS_DIR"] = root / "models"
+        for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR", "MODELS_DIR"):
             Path(self.app.config[key]).mkdir(parents=True, exist_ok=True)
         self.client = self.app.test_client()
+        with self.client.session_transaction() as browser_session:
+            browser_session[DATASET_SESSION_KEY] = True
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -82,6 +86,49 @@ class TestPhase3IMUPreprocessing(unittest.TestCase):
                     "gyro_z": "gz",
                 },
                 "options": {"time_unit": "ms", "speed_unit": "ms", "trip_id": "tilted_01"},
+            },
+        )
+        self.assertEqual(cfg.status_code, 200)
+
+    def _upload_and_activate_compass_dataset(self, include_magnetometer: bool = True):
+        rows = ["t_ms,ax,ay,az,gx,gy,gz,course,speed,accuracy"]
+        if include_magnetometer:
+            rows[0] += ",mx,my,mz"
+        for i in range(100):
+            row = f"{i * 100},0,0,9.80665,0,0,0,20,10,3"
+            if include_magnetometer:
+                # Phone +Y points 30 degrees clockwise from magnetic north;
+                # the vehicle course is 20 degrees, so the yaw correction is +10 degrees.
+                row += ",-25,43.30127,-40"
+            rows.append(row)
+        csv_text = "\n".join(rows) + "\n"
+        up = self.client.post(
+            "/api/dataset/upload",
+            data={"file": (io.BytesIO(csv_text.encode("utf-8")), "compass_imu.csv")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(up.status_code, 201)
+        mapping = {
+            "timestamp": "t_ms",
+            "acc_x": "ax",
+            "acc_y": "ay",
+            "acc_z": "az",
+            "gyro_x": "gx",
+            "gyro_y": "gy",
+            "gyro_z": "gz",
+            "gnss_heading": "course",
+            "gnss_speed": "speed",
+            "gnss_accuracy": "accuracy",
+        }
+        if include_magnetometer:
+            mapping.update({"mag_x": "mx", "mag_y": "my", "mag_z": "mz"})
+        cfg = self.client.post(
+            "/api/dataset/configure",
+            json={
+                "source": "uploads",
+                "filename": "compass_imu.csv",
+                "mapping": mapping,
+                "options": {"time_unit": "ms", "speed_unit": "ms", "trip_id": "compass_01"},
             },
         )
         self.assertEqual(cfg.status_code, 200)
@@ -165,6 +212,73 @@ class TestPhase3IMUPreprocessing(unittest.TestCase):
             json={"gravity_source": "mapped"},
         )
         self.assertEqual(bad_grav.status_code, 400)
+
+    def test_compass_yaw_calibration_aligns_phone_to_driving_course(self):
+        self._upload_and_activate_compass_dataset()
+
+        resp = self.client.post(
+            "/api/imu/preprocess",
+            json={
+                "filter_method": "none",
+                "yaw_alignment_mode": "compass_to_drive",
+                "compass_calibration_duration_sec": 10.0,
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        alignment = resp.get_json()["meta"]["orientation_alignment"]
+        self.assertEqual(alignment["yaw_alignment_mode"], "compass_to_drive")
+        self.assertAlmostEqual(alignment["yaw_offset_deg"], 10.0, delta=0.1)
+        self.assertEqual(alignment["yaw_calibration"]["sample_count"], 100)
+        self.assertTrue(alignment["yaw_calibration"]["calibrated"])
+
+    def test_compass_yaw_calibration_requires_magnetometer_mapping(self):
+        self._upload_and_activate_compass_dataset(include_magnetometer=False)
+
+        resp = self.client.post(
+            "/api/imu/preprocess",
+            json={"yaw_alignment_mode": "compass_to_drive"},
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("magnetometer", resp.get_json()["message"].lower())
+
+    def test_transient_acceleration_is_reported_as_shock_like_vibration(self):
+        rows = ["t_ms,ax,ay,az,gx,gy,gz"]
+        for i in range(100):
+            ax = 6.0 if i == 50 else 0.0
+            rows.append(f"{i * 100},{ax},0,9.80665,0,0,0")
+        csv_text = "\n".join(rows) + "\n"
+        up = self.client.post(
+            "/api/dataset/upload",
+            data={"file": (io.BytesIO(csv_text.encode("utf-8")), "shock_imu.csv")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(up.status_code, 201)
+        cfg = self.client.post(
+            "/api/dataset/configure",
+            json={
+                "source": "uploads",
+                "filename": "shock_imu.csv",
+                "mapping": {
+                    "timestamp": "t_ms",
+                    "acc_x": "ax",
+                    "acc_y": "ay",
+                    "acc_z": "az",
+                    "gyro_x": "gx",
+                    "gyro_y": "gy",
+                    "gyro_z": "gz",
+                },
+                "options": {"time_unit": "ms", "speed_unit": "ms"},
+            },
+        )
+        self.assertEqual(cfg.status_code, 200)
+
+        resp = self.client.post("/api/imu/preprocess", json={"filter_method": "butterworth"})
+        self.assertEqual(resp.status_code, 200)
+        meta = resp.get_json()["meta"]
+        proc_df = pd.read_csv(Path(self.app.config["PROCESSED_DATA_DIR"]) / "preprocessed_imu.csv")
+        self.assertGreater(meta["noise_diagnostics"]["vibration_event_count"], 0)
+        self.assertIn("acc_vibration_rms", proc_df.columns)
+        self.assertIn("vibration_event", proc_df.columns)
 
     def test_out_of_order_duplicate_and_invalid_timestamps_normalize_from_zero(self):
         """

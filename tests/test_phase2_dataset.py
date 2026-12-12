@@ -21,13 +21,14 @@ IOVNBD_SAMPLE_CSV = (
     "ACCELEROMETER X (m/s²) , ACCELEROMETER Y (m/s²), ACCELEROMETER Z (m/s²), "
     "GRAVITY X (m/s²), GRAVITY Y (m/s²), GRAVITY Z (m/s²), "
     "GYROSCOPE X (rad/s), GYROSCOPE Y (rad/s), GYROSCOPE Z (rad/s), "
+    "MAGNETIC FIELD X (μT), MAGNETIC FIELD Y (μT), MAGNETIC FIELD Z (μT), "
     "ORIENTATION (Azimuth) (°), ORIENTATION (Pitch) (°), ORIENTATION (Roll ) (°)\n"
     "52.40166,-1.50529,147.5,5.57,3,241.65,27 / 28,2922,2019-09-08 10:07:49:546,"
-    "0.1002,1.539,9.8338,0.0028,0.0048,9.8066,0.0187,-0.0607,-0.0069,18.78,-78.2,-153.5\n"
+    "0.1002,1.539,9.8338,0.0028,0.0048,9.8066,0.0187,-0.0607,-0.0069,-12.1,18.7,-41.3,18.78,-78.2,-153.5\n"
     "52.40166,-1.50529,147.5,5.57,3,241.65,27 / 28,3022,2019-09-08 10:07:49:646,"
-    "0.3661,-0.5675,10.2633,0.0112,-0.0054,9.8066,-0.0116,-0.0595,-0.0168,18.42,-78.22,-153.78\n"
+    "0.3661,-0.5675,10.2633,0.0112,-0.0054,9.8066,-0.0116,-0.0595,-0.0168,-11.8,18.5,-41.4,18.42,-78.22,-153.78\n"
     "52.40166,-1.50529,147.5,6.12,3,241.65,27 / 28,3122,2019-09-08 10:07:49:746,"
-    "0.0257,0.7192,9.7339,0.0061,-0.0161,9.8065,-0.0143,-0.0524,0.0234,17.81,-78.15,-154.56\n"
+    "0.0257,0.7192,9.7339,0.0061,-0.0161,9.8065,-0.0143,-0.0524,0.0234,-11.9,18.6,-41.2,17.81,-78.15,-154.56\n"
 )
 
 IOVNBD_CATEGORISED_CSV = (
@@ -57,7 +58,8 @@ class TestPhase2DatasetLoader(unittest.TestCase):
         self.app.config["RAW_DATA_DIR"] = root / "raw"
         self.app.config["UPLOAD_FOLDER"] = root / "uploads"
         self.app.config["PROCESSED_DATA_DIR"] = root / "processed"
-        for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR"):
+        self.app.config["MODELS_DIR"] = root / "models"
+        for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR", "MODELS_DIR"):
             Path(self.app.config[key]).mkdir(parents=True, exist_ok=True)
         self.client = self.app.test_client()
 
@@ -78,6 +80,7 @@ class TestPhase2DatasetLoader(unittest.TestCase):
         self.assertEqual(insp["detected_preset_id"], "iovnbd_smartphone_xyz")
         self.assertEqual(insp["suggested_mapping"]["acc_x"], "ACCELEROMETER X (m/s²)")
         self.assertEqual(insp["suggested_mapping"]["gyro_x"], "GYROSCOPE X (rad/s)")
+        self.assertEqual(insp["suggested_mapping"]["mag_x"], "MAGNETIC FIELD X (μT)")
         self.assertEqual(insp["suggested_units"]["speed_unit"], "kmh")
 
     def test_inspect_iovnbd_categorised_yaw_pitch_roll(self):
@@ -104,6 +107,10 @@ class TestPhase2DatasetLoader(unittest.TestCase):
         self.assertEqual(upload_resp.status_code, 201)
         insp = upload_resp.get_json()["inspection"]
         self.assertIsNone(insp["detected_preset_id"])
+        processed_dir = Path(self.app.config["PROCESSED_DATA_DIR"])
+        models_dir = Path(self.app.config["MODELS_DIR"])
+        (processed_dir / "preprocessed_imu.csv").write_text("stale trip output", encoding="utf-8")
+        (models_dir / "speed_model_meta.json").write_text('{"stale":true}', encoding="utf-8")
 
         cfg_resp = self.client.post(
             "/api/dataset/configure",
@@ -129,11 +136,39 @@ class TestPhase2DatasetLoader(unittest.TestCase):
         self.assertEqual(active["timing"]["duration_seconds"], 0.2)
         self.assertEqual(active["trips_detected"], ["drive_01"])
         self.assertTrue(active["capabilities"]["has_reference_speed"])
+        self.assertFalse((processed_dir / "preprocessed_imu.csv").exists())
+        self.assertFalse((models_dir / "speed_model_meta.json").exists())
+        archives = list((processed_dir / "history").glob("analysis-*"))
+        self.assertEqual(len(archives), 1)
+        self.assertTrue((archives[0] / "processed" / "preprocessed_imu.csv").is_file())
+        self.assertTrue((archives[0] / "models" / "speed_model_meta.json").is_file())
 
         # Catalog endpoint should now report this active dataset
         files_resp = self.client.get("/api/dataset/files")
         self.assertEqual(files_resp.status_code, 200)
         self.assertEqual(files_resp.get_json()["active_dataset"]["filename"], "custom_drive.csv")
+        self.assertEqual(self.client.get("/api/map-matching/status").status_code, 200)
+
+        self.client.post("/api/dataset/clear-session")
+        self.assertIsNone(self.client.get("/api/dataset/files").get_json()["active_dataset"])
+        self.assertEqual(self.client.get("/api/map-matching/status").status_code, 409)
+
+    def test_persisted_dataset_and_outputs_are_hidden_until_configured_this_session(self):
+        processed_dir = Path(self.app.config["PROCESSED_DATA_DIR"])
+        processed_dir.joinpath("active_dataset.json").write_text(
+            '{"filename":"old-trip.csv"}', encoding="utf-8"
+        )
+        processed_dir.joinpath("map_matching_meta.json").write_text(
+            '{"ready":true}', encoding="utf-8"
+        )
+
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertNotIn(b"old-trip.csv", home.data)
+
+        dataset_files = self.client.get("/api/dataset/files")
+        self.assertIsNone(dataset_files.get_json()["active_dataset"])
+        self.assertEqual(self.client.get("/api/map-matching/status").status_code, 409)
 
     def test_upload_and_mapping_validation_errors(self):
         """Invalid files, missing required mappings, duplicate mappings, and bad columns must fail clearly."""

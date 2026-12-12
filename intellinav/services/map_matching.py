@@ -733,7 +733,25 @@ def load_map_matching_status_and_series(
         }
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    df = pd.read_csv(csv_path)
+    chart_columns = {
+        "t_sec",
+        "gnss_available",
+        "mm_lat",
+        "mm_lon",
+        "mm_snapped",
+        "road_name",
+        "highway_type",
+        "source_lat",
+        "source_lon",
+        "dr_lat",
+        "dr_lon",
+        "ref_lat",
+        "ref_lon",
+        "mm_error_m",
+        "source_error_m",
+        "dr_error_m",
+    }
+    df = pd.read_csv(csv_path, usecols=lambda column: column in chart_columns)
     step = max(1, len(df) // max_points)
     v = df.iloc[::step].reset_index(drop=True)
 

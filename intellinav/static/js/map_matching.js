@@ -13,7 +13,14 @@
     src: null,
     mm: null,
     markers: null,
+    vehicle: null,
   };
+  let playbackPoints = [];
+  let vehicleMarker = null;
+  let playbackAnimationFrame = null;
+  let playbackStartWallMs = 0;
+  let playbackStartSec = 0;
+  let playbackIsPlaying = false;
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -106,6 +113,132 @@
     return leafletMap;
   }
 
+  function stopPlayback() {
+    playbackIsPlaying = false;
+    if (playbackAnimationFrame !== null) {
+      cancelAnimationFrame(playbackAnimationFrame);
+      playbackAnimationFrame = null;
+    }
+    const button = document.getElementById("mmPlaybackToggle");
+    if (button) button.innerHTML = '<i class="bi bi-play-fill me-1"></i>Play';
+  }
+
+  function setPlaybackTimeLabel(relativeTimeSec) {
+    const label = document.getElementById("mmPlaybackTime");
+    if (!label || playbackPoints.length < 2) return;
+    const duration = playbackPoints[playbackPoints.length - 1].time - playbackPoints[0].time;
+    label.textContent = `Recorded track: ${relativeTimeSec.toFixed(1)} / ${duration.toFixed(1)} s`;
+  }
+
+  function vehicleIcon(bearingDeg) {
+    return L.divIcon({
+      className: "inav-vehicle-marker",
+      html: `<span class="inav-vehicle-halo" aria-hidden="true"></span><span class="inav-vehicle-glyph" style="--vehicle-bearing:${bearingDeg}deg"><i class="bi bi-car-front-fill" aria-hidden="true"></i></span>`,
+      iconSize: [42, 42],
+      iconAnchor: [21, 21],
+    });
+  }
+
+  function bearingBetween(a, b) {
+    const lat1 = (a.lat * Math.PI) / 180;
+    const lat2 = (b.lat * Math.PI) / 180;
+    const deltaLon = ((b.lon - a.lon) * Math.PI) / 180;
+    const y = Math.sin(deltaLon) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLon);
+    return (Math.atan2(y, x) * 180) / Math.PI;
+  }
+
+  function positionAtPlaybackTime(time) {
+    if (playbackPoints.length === 0) return null;
+    let right = 0;
+    while (right < playbackPoints.length && playbackPoints[right].time < time) right += 1;
+    if (right === 0) return { point: playbackPoints[0], next: playbackPoints[1] || playbackPoints[0], index: 0 };
+    if (right >= playbackPoints.length) {
+      const lastIndex = playbackPoints.length - 1;
+      return { point: playbackPoints[lastIndex], next: playbackPoints[lastIndex], index: lastIndex };
+    }
+
+    const before = playbackPoints[right - 1];
+    const after = playbackPoints[right];
+    const fraction = (time - before.time) / Math.max(after.time - before.time, 1e-9);
+    return {
+      point: {
+        time,
+        lat: before.lat + fraction * (after.lat - before.lat),
+        lon: before.lon + fraction * (after.lon - before.lon),
+      },
+      next: after,
+      index: right - 1,
+    };
+  }
+
+  function updatePlaybackPosition(relativeTimeSec) {
+    if (playbackPoints.length < 2 || !vehicleMarker) return;
+    const firstTime = playbackPoints[0].time;
+    const position = positionAtPlaybackTime(firstTime + relativeTimeSec);
+    if (!position) return;
+    vehicleMarker.setLatLng([position.point.lat, position.point.lon]);
+    vehicleMarker.setIcon(vehicleIcon(bearingBetween(position.point, position.next)));
+
+    const slider = document.getElementById("mmPlaybackSlider");
+    if (slider) slider.value = String(relativeTimeSec);
+    setPlaybackTimeLabel(relativeTimeSec);
+  }
+
+  function animatePlayback(now) {
+    if (!playbackIsPlaying || playbackPoints.length < 2) return;
+    const duration = playbackPoints[playbackPoints.length - 1].time - playbackPoints[0].time;
+    const speed = Number(document.getElementById("mmPlaybackSpeed")?.value || 1);
+    const relativeTime = Math.min(duration, playbackStartSec + ((now - playbackStartWallMs) / 1000) * speed);
+    updatePlaybackPosition(relativeTime);
+
+    if (relativeTime >= duration) {
+      stopPlayback();
+      return;
+    }
+    playbackAnimationFrame = requestAnimationFrame(animatePlayback);
+  }
+
+  function configurePlayback(series) {
+    stopPlayback();
+    const times = series.t_sec || [];
+    const lats = series.source_lat || series.mm_lat || [];
+    const lons = series.source_lon || series.mm_lon || [];
+    playbackPoints = [];
+    for (let i = 0; i < Math.min(times.length, lats.length, lons.length); i += 1) {
+      if (Number.isFinite(times[i]) && Number.isFinite(lats[i]) && Number.isFinite(lons[i])) {
+        playbackPoints.push({ time: times[i], lat: lats[i], lon: lons[i] });
+      }
+    }
+
+    const slider = document.getElementById("mmPlaybackSlider");
+    const toggle = document.getElementById("mmPlaybackToggle");
+    const reset = document.getElementById("mmPlaybackReset");
+    const speed = document.getElementById("mmPlaybackSpeed");
+    const usable = playbackPoints.length >= 2 &&
+      playbackPoints[playbackPoints.length - 1].time > playbackPoints[0].time;
+    [slider, toggle, reset, speed].forEach((control) => {
+      if (control) control.disabled = !usable;
+    });
+
+    if (!usable) {
+      const label = document.getElementById("mmPlaybackTime");
+      if (label) label.textContent = "No replayable trajectory";
+      return;
+    }
+
+    const duration = playbackPoints[playbackPoints.length - 1].time - playbackPoints[0].time;
+    slider.min = "0";
+    slider.max = String(duration);
+    slider.value = "0";
+    vehicleMarker = L.marker([playbackPoints[0].lat, playbackPoints[0].lon], {
+      icon: vehicleIcon(bearingBetween(playbackPoints[0], playbackPoints[1])),
+      keyboard: false,
+      title: "Uploaded-track vehicle replay marker",
+    }).addTo(layerGroups.vehicle);
+    updatePlaybackPosition(0);
+  }
+
   function syncLayerVisibility() {
     if (!leafletMap) return;
     document.querySelectorAll(".mm-layer-toggle").forEach((checkbox) => {
@@ -124,6 +257,8 @@
     const map = ensureLeafletMap();
     if (!map) return;
 
+    stopPlayback();
+    vehicleMarker = null;
     Object.values(layerGroups).forEach((grp) => grp && grp.clearLayers());
 
     const s = data.series;
@@ -177,8 +312,17 @@
       L.polyline(mmPts, { color: "#16a34a", weight: 4, opacity: 0.95 })
         .bindPopup("Map-Matched Trajectory (OSM Viterbi HMM)")
         .addTo(layerGroups.mm);
+      L.polyline(mmPts, {
+        color: "#f8fafc",
+        weight: 2,
+        opacity: 0.9,
+        dashArray: "2 16",
+        className: "map-route-flow",
+      }).addTo(layerGroups.mm);
       boundsPoints.push(...mmPts);
     }
+
+    configurePlayback(s);
 
     // 6. Outage Start & Recovery Markers
     let outageStartIdx = -1;
@@ -299,6 +443,14 @@
     try {
       const resp = await fetch("/api/map-matching/status", { cache: "no-store" });
       const data = await resp.json();
+      if (resp.status === 409 && data.error === "Dataset Required") {
+        const prereq = document.getElementById("mmPrereqBanner");
+        if (prereq) {
+          prereq.innerHTML =
+            '<div class="small text-muted">Choose and configure a dataset to load trip-specific map results.</div>';
+        }
+        return;
+      }
       if (!resp.ok) throw new Error(data.message || "Failed to load map-matching status.");
 
       renderPrereqs(data);
@@ -311,6 +463,32 @@
   function initControls() {
     document.querySelectorAll(".mm-layer-toggle").forEach((cb) => {
       cb.addEventListener("change", syncLayerVisibility);
+    });
+
+    const playbackToggle = document.getElementById("mmPlaybackToggle");
+    playbackToggle?.addEventListener("click", () => {
+      if (playbackIsPlaying) {
+        stopPlayback();
+        return;
+      }
+      const slider = document.getElementById("mmPlaybackSlider");
+      const duration = playbackPoints[playbackPoints.length - 1].time - playbackPoints[0].time;
+      if (Number(slider.value) >= duration) updatePlaybackPosition(0);
+      playbackStartSec = Number(slider.value);
+      playbackStartWallMs = performance.now();
+      playbackIsPlaying = true;
+      playbackToggle.innerHTML = '<i class="bi bi-pause-fill me-1"></i>Pause';
+      playbackAnimationFrame = requestAnimationFrame(animatePlayback);
+    });
+
+    document.getElementById("mmPlaybackReset")?.addEventListener("click", () => {
+      stopPlayback();
+      updatePlaybackPosition(0);
+    });
+
+    document.getElementById("mmPlaybackSlider")?.addEventListener("input", (event) => {
+      stopPlayback();
+      updatePlaybackPosition(Number(event.currentTarget.value));
     });
 
     const form = document.getElementById("mapMatchingForm");
@@ -353,6 +531,14 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initControls();
+    if (document.body.dataset.datasetActive !== "true") {
+      const prereq = document.getElementById("mmPrereqBanner");
+      if (prereq) {
+        prereq.innerHTML =
+          '<div class="small text-muted">Configure a dataset to load trip-specific map results.</div>';
+      }
+      return;
+    }
     loadStatus();
   });
 })();

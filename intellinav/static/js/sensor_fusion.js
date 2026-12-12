@@ -86,10 +86,21 @@
 
     const summaryEl = document.getElementById("fusionSegmentSummary");
     if (summaryEl) {
+      const uncertaintyText = p.ai_speed_uncertainty_used
+        ? `AI speed ensemble dispersion is included in measurement variance (${escapeHtml(p.speed_uncertainty_method)}).`
+        : "No model dispersion found; fixed speed measurement noise is used.";
+      const vibrationText = p.shock_event_rejection_enabled
+        ? `${escapeHtml(p.shock_event_speed_updates_rejected)} shock-like samples rejected from the ML speed update.`
+        : "Shock-event rejection unavailable; run current IMU preprocessing.";
+      const motionModel = data.meta.motion_model || {};
       summaryEl.innerHTML = `
         Outage Window: <strong>${escapeHtml(data.meta.outage_start_sec)} s &ndash; ${escapeHtml(data.meta.outage_end_sec)} s</strong>
         &bull; Samples: <strong>${escapeHtml(data.meta.sample_count)}</strong>
-        &bull; GNSS updates strictly skipped inside outage window.
+        &bull; GNSS updates skipped in simulated outage.
+        <br>${escapeHtml(uncertaintyText)}
+        <br>${vibrationText}
+        <br>Non-holonomic vehicle assumption: <strong>lateral velocity = ${escapeHtml(motionModel.nonholonomic_lateral_velocity_m_s ?? "N/A")} m/s</strong>
+        (${escapeHtml(motionModel.constraint_method || "not reported")}; not an independent sensor update).
       `;
     }
 
@@ -273,6 +284,6 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initControls();
-    loadStatus();
+    if (document.body.dataset.datasetActive === "true") loadStatus();
   });
 })();

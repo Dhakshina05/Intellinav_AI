@@ -132,6 +132,7 @@
           <div class="col-md-6">
             <div><strong>Saved Joblib Artifact:</strong> <code>models/${escapeHtml(meta.model_file)}</code></div>
             <div><strong>Model:</strong> ${escapeHtml(meta.model_label)} (window: ${escapeHtml(meta.window_sec)} s)</div>
+            <div><strong>Speed spread:</strong> ${escapeHtml(meta.speed_uncertainty_method || "not available")} (uncalibrated)</div>
             <div><strong>Training Trips (${escapeHtml(meta.train_samples)} samples):</strong> <code>${escapeHtml((meta.train_trips || []).join(", "))}</code></div>
             <div><strong>Held-Out Test Trips (${escapeHtml(meta.test_samples)} samples):</strong> <code>${escapeHtml((meta.test_trips || []).join(", "))}</code></div>
           </div>
@@ -198,9 +199,12 @@
       const evalText = meta.evaluation_vs_reference
         ? ` &bull; Measured RMSE vs Reference: <strong>${escapeHtml(meta.evaluation_vs_reference.rmse_ms)} m/s</strong>`
         : "";
+      const spreadText = Number.isFinite(Number(meta.mean_pred_speed_std_ms))
+        ? ` &bull; Mean model spread: <strong>${escapeHtml(meta.mean_pred_speed_std_ms)} m/s</strong> (uncalibrated)`
+        : "";
       infoEl.innerHTML = `
         Active Trip: <strong>${escapeHtml(meta.source_filename)}</strong> (${escapeHtml(meta.sample_count)} samples)${splitBadge}
-        &bull; Mean Predicted Speed: <strong>${escapeHtml(meta.mean_pred_speed_ms)} m/s</strong>${evalText}
+        &bull; Mean Predicted Speed: <strong>${escapeHtml(meta.mean_pred_speed_ms)} m/s</strong>${evalText}${spreadText}
       `;
     }
 
@@ -281,6 +285,13 @@
               test_trips: testTrips,
               model_type: document.getElementById("speedModelTypeSelect")?.value || "random_forest",
               window_sec: Number(document.getElementById("speedWindowSecInput")?.value || 2.0),
+              preprocess_options: {
+                yaw_alignment_mode:
+                  document.getElementById("speedYawAlignmentModeSelect")?.value || "manual",
+                compass_calibration_duration_sec: Number(
+                  document.getElementById("speedCompassWindowInput")?.value || 10
+                ),
+              },
             }),
           });
           const data = await resp.json();
@@ -323,6 +334,6 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initControls();
-    loadStatus();
+    if (document.body.dataset.datasetActive === "true") loadStatus();
   });
 })();

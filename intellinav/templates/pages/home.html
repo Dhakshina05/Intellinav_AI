@@ -2,140 +2,142 @@
 {% block title %}Home{% endblock %}
 
 {% block content %}
-<!-- Hero Overview -->
-<section class="hero-banner mb-4">
+<section class="hero-banner welcome-hero mb-4" data-reveal>
   <div class="row align-items-center g-4">
-    <div class="col-lg-8">
-      <span class="badge text-bg-info mb-2">Final-Year Engineering Project &bull; All 8 Phases Active</span>
-      <h2 class="display-6 fw-bold mb-2">{{ app_name }}</h2>
-      <p class="lead text-light text-opacity-75 mb-3">
-        {{ app_tagline }}. Processing smartphone IMU (accelerometer &amp; gyroscope) data
-        to estimate vehicle motion during GNSS outages, then fusing GNSS and inertial estimates
-        upon signal recovery.
+    <div class="col-lg-7">
+      <div class="hero-kicker">IntelliNav / Vehicle positioning</div>
+      <h2 class="welcome-title">Stay oriented when <em>GNSS gets quiet.</em></h2>
+      <p class="welcome-copy">
+        Explore how smartphone inertial sensors and GNSS can work together through a signal outage.
+        Upload real trip data, review each processing step, and compare the resulting tracks.
       </p>
-      <div class="d-flex flex-wrap gap-2">
-        <a href="{{ url_for('pages.dataset') }}" class="btn btn-info fw-semibold">
-          <i class="bi bi-folder2-open me-1"></i> Upload or Inspect Dataset
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        <a href="{{ url_for('pages.dataset') }}" class="btn btn-primary px-3 py-2">
+          Start with a dataset <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
         </a>
-        <a href="{{ url_for('pages.dashboard') }}" class="btn btn-outline-light">
-          <i class="bi bi-speedometer2 me-1"></i> Open Navigation Dashboard
+        <a href="{{ url_for('pages.dashboard') }}" class="btn btn-outline-secondary px-3 py-2">
+          Open workspace
         </a>
-        <button type="button" class="btn btn-outline-info" data-action="refresh-health">
-          <i class="bi bi-heart-pulse me-1"></i> Run Backend Check
-        </button>
+      </div>
+      <div class="hero-notes">
+        <span><i class="bi bi-satellite" aria-hidden="true"></i>GNSS and inertial data</span>
+        <span><i class="bi bi-signpost-2" aria-hidden="true"></i>Outage trajectory analysis</span>
+        <span><i class="bi bi-clipboard-data" aria-hidden="true"></i>Measured results only</span>
       </div>
     </div>
-    <div class="col-lg-4">
-      <div class="bg-dark bg-opacity-50 border border-light border-opacity-25 rounded-3 p-3">
-        <div class="small text-info fw-semibold text-uppercase mb-2">System Principles</div>
-        <ul class="small text-light text-opacity-75 mb-0 ps-3">
-          <li class="mb-1">Real IO-VNBD inspection before schema assumptions</li>
-          <li class="mb-1">IMU-only inputs during simulated GNSS outages</li>
-          <li class="mb-1">Trip-level train/test split to prevent data leakage</li>
-          <li>Zero fabricated predictions or unmeasured accuracy claims</li>
-        </ul>
+    <div class="col-lg-5">
+      <div class="compass-stage">
+        <div class="compass-graphic" role="img" aria-label="Illustrative compass and orientation graphic">
+          <span class="compass-ring" aria-hidden="true"></span>
+          <i class="bi bi-compass compass-needle" aria-hidden="true"></i>
+        </div>
+        <div class="compass-caption">Illustrative orientation concept · no live or simulated vehicle track</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- Honest Phase 1 System KPIs -->
-<section class="row g-3 mb-4">
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-tile">
-      <div class="kpi-label">Implementation Phase</div>
-      <div class="kpi-value text-primary">Phase 8 / 8</div>
-      <div class="small text-muted mt-1">All 8 pipeline modules active</div>
+<section class="mb-5" data-reveal>
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <div class="section-kicker">A clear workflow</div>
+      <h2 class="h3 workflow-section-title mt-1 mb-0">From sensor file to route review</h2>
     </div>
+    <a href="{{ url_for('pages.about') }}" class="link-secondary small">Project methodology <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
   </div>
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-tile">
-      <div class="kpi-label">Registered Web Pages</div>
-      <div class="kpi-value">{{ nav_items | length }} Pages</div>
-      <div class="small text-muted mt-1">All routes wired and responsive</div>
+  <div class="row g-3">
+    <div class="col-md-4">
+      <a href="{{ url_for('pages.dataset') }}" class="workflow-link">
+        <div class="workflow-number">01</div>
+        <h3 class="h6 fw-semibold mt-3 mb-1">Prepare the trip</h3>
+        <p class="small text-muted mb-0">Inspect the uploaded file and confirm its sensor-column mapping.</p>
+      </a>
     </div>
-  </div>
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-tile">
-      <div class="kpi-label">Active Dataset</div>
-      {% if active_dataset %}
-        <div class="kpi-value text-success text-truncate" title="{{ active_dataset.filename }}">
-          {{ active_dataset.filename }}
-        </div>
-        <div class="small text-muted mt-1">
-          {{ active_dataset.row_count }} rows &bull; {{ active_dataset.timing.estimated_hz or "N/A" }} Hz
-        </div>
-      {% else %}
-        <div class="kpi-value text-secondary">None Loaded</div>
-        <div class="small text-muted mt-1">
-          <a href="{{ url_for('pages.dataset') }}">Configure in Dataset page</a>
-        </div>
-      {% endif %}
+    <div class="col-md-4">
+      <a href="{{ url_for('pages.imu_monitoring') }}" class="workflow-link">
+        <div class="workflow-number">02</div>
+        <h3 class="h6 fw-semibold mt-3 mb-1">Review the sensors</h3>
+        <p class="small text-muted mb-0">Filter and align IMU data, then inspect the diagnostics before inference.</p>
+      </a>
     </div>
-  </div>
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-tile">
-      <div class="kpi-label">Trained ML Model</div>
-      {% if speed_model_meta %}
-        <div class="kpi-value text-success">{{ speed_model_meta.model_type }}</div>
-        <div class="small text-muted mt-1">
-          Test RMSE: {{ speed_model_meta.test_metrics.rmse_ms }} m/s
-        </div>
-      {% else %}
-        <div class="kpi-value text-secondary">Not Trained</div>
-        <div class="small text-muted mt-1">
-          <a href="{{ url_for('pages.speed_prediction') }}">Train in AI Speed page</a>
-        </div>
-      {% endif %}
+    <div class="col-md-4">
+      <a href="{{ url_for('pages.performance') }}" class="workflow-link">
+        <div class="workflow-number">03</div>
+        <h3 class="h6 fw-semibold mt-3 mb-1">Evaluate the route</h3>
+        <p class="small text-muted mb-0">Compare the estimated path with available reference measurements.</p>
+      </a>
     </div>
   </div>
 </section>
 
-<!-- Live Backend Diagnostics & 10-Page Directory -->
-<div class="row g-4">
-  <div class="col-lg-6">
+<section class="row g-4 align-items-stretch" data-reveal>
+  <div class="col-lg-7">
     <div class="panel-card p-4 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3 class="h5 fw-bold mb-0">
-          <i class="bi bi-hdd-rack text-primary me-2"></i>Live Environment Diagnostics
-        </h3>
-        <button type="button" class="btn btn-sm btn-outline-primary" data-action="refresh-health">
-          <i class="bi bi-arrow-clockwise me-1"></i> Refresh
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <div class="section-kicker">Workspace snapshot</div>
+          <h2 class="h5 mt-1 mb-0">Current analysis setup</h2>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="refresh-health">
+          <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
         </button>
       </div>
-      <p class="small text-muted">
-        Real-time output from <code>GET /api/health</code> verifying local storage folders
-        and installed Python packages.
-      </p>
-      <div id="healthDiagnosticsOutput">
-        <div class="text-muted small">Loading diagnostics from backend...</div>
+      <div class="workspace-summary row g-0">
+        <div class="col-md-4 workspace-summary-item">
+          <div class="workspace-summary-label">Dataset</div>
+          {% if active_dataset %}
+            <div class="workspace-summary-value text-truncate" title="{{ active_dataset.filename }}">{{ active_dataset.filename }}</div>
+            <div class="small text-muted mt-1">{{ active_dataset.row_count }} rows · {{ active_dataset.timing.estimated_hz or "N/A" }} Hz</div>
+          {% else %}
+            <div class="workspace-summary-value">Not configured</div>
+            <div class="small text-muted mt-1">Upload or inspect a trip to begin</div>
+          {% endif %}
+        </div>
+        <div class="col-md-4 workspace-summary-item">
+          <div class="workspace-summary-label">Speed estimator</div>
+          {% if speed_model_meta %}
+            <div class="workspace-summary-value">{{ speed_model_meta.model_label }}</div>
+            <div class="small text-muted mt-1">Held-out trip evaluation available</div>
+          {% else %}
+            <div class="workspace-summary-value">Not trained</div>
+            <div class="small text-muted mt-1">Requires separate training and test trips</div>
+          {% endif %}
+        </div>
+        <div class="col-md-4 workspace-summary-item">
+          <div class="workspace-summary-label">Next step</div>
+          {% if active_dataset %}
+            <div class="workspace-summary-value">Review preprocessing</div>
+            <div class="small text-muted mt-1"><a href="{{ url_for('pages.imu_monitoring') }}">Open sensor review</a></div>
+          {% else %}
+            <div class="workspace-summary-value">Add trip data</div>
+            <div class="small text-muted mt-1"><a href="{{ url_for('pages.dataset') }}">Open dataset upload</a></div>
+          {% endif %}
+        </div>
+      </div>
+      <div id="healthDiagnosticsOutput" class="mt-3">
+        <div class="small text-muted">Checking the local processing environment…</div>
       </div>
     </div>
   </div>
-
-  <div class="col-lg-6">
+  <div class="col-lg-5">
     <div class="panel-card p-4 h-100">
-      <h3 class="h5 fw-bold mb-3">
-        <i class="bi bi-map text-primary me-2"></i>10-Page System Architecture
-      </h3>
+      <div class="section-kicker">Navigation tools</div>
+      <h2 class="h5 workflow-section-title mt-1 mb-3">Open a working area</h2>
       <div class="list-group list-group-flush">
-        {% for item in nav_items %}
-          <a href="{{ url_for(item.endpoint) }}"
-             class="list-group-item list-group-item-action d-flex justify-content-between align-items-center px-0">
-            <div class="d-flex align-items-center gap-2">
-              <i class="bi {{ item.icon }} text-primary"></i>
-              <div>
-                <div class="fw-semibold small">{{ item.title }}</div>
-                <div class="text-muted" style="font-size: 0.76rem;">{{ item.summary }}</div>
-              </div>
-            </div>
-            <span class="badge {{ 'text-bg-success' if item.is_ready else 'text-bg-light border text-dark' }}">
-              Phase {{ item.phase }}
+        {% for item in nav_items if item.id not in ['home', 'dashboard', 'about'] %}
+          <a href="{{ url_for(item.endpoint) }}" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-3 px-0">
+            <span class="d-flex align-items-center gap-3">
+              <i class="bi {{ item.icon }} text-primary" aria-hidden="true"></i>
+              <span>
+                <span class="d-block fw-semibold small">{{ item.title }}</span>
+                <span class="d-block text-muted small">{{ item.summary }}</span>
+              </span>
             </span>
+            <i class="bi bi-arrow-up-right text-muted" aria-hidden="true"></i>
           </a>
         {% endfor %}
       </div>
     </div>
   </div>
-</div>
+</section>
 {% endblock %}

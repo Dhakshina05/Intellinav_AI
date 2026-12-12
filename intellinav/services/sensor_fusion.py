@@ -151,12 +151,36 @@ def run_ekf_fusion(
     outage_mask = ~gnss_available
 
     v_ml = pred_df["pred_speed_ms"].to_numpy(dtype=float)
+    if "pred_speed_std_ms" in pred_df.columns:
+        v_ml_std = pd.to_numeric(
+            pred_df["pred_speed_std_ms"], errors="coerce"
+        ).to_numpy(dtype=float)
+        if not np.all(np.isfinite(v_ml_std)) or np.any(v_ml_std < 0.0):
+            raise SensorFusionError(
+                "AI speed uncertainty values must be finite and non-negative. Re-run Phase 4 prediction."
+            )
+        ai_speed_uncertainty_used = True
+    else:
+        v_ml_std = np.zeros(n, dtype=float)
+        ai_speed_uncertainty_used = False
     omega_z = imu_df["gyro_aligned_z"].to_numpy(dtype=float)
     zupt_flag = (
         imu_df["stationary_flag"].to_numpy(dtype=int)
         if "stationary_flag" in imu_df.columns
         else np.zeros(n, dtype=int)
     )
+    if "vibration_event" in imu_df.columns:
+        vibration_values = pd.to_numeric(
+            imu_df["vibration_event"], errors="coerce"
+        ).to_numpy(dtype=float)
+        if not np.all(np.isfinite(vibration_values)):
+            raise SensorFusionError(
+                "Vibration event flags contain non-numeric or non-finite values. Re-run Phase 3 preprocessing."
+            )
+        vibration_event = vibration_values > 0.5
+    else:
+        vibration_event = np.zeros(n, dtype=bool)
+    vibration_rejected_count = 0
     gyro_yaw_sign = int(dr_meta.get("gyro_yaw_sign", 1))
     apply_zupt = bool(dr_meta.get("apply_zupt", True))
 
@@ -202,6 +226,7 @@ def run_ekf_fusion(
     ekf_north = np.zeros(n, dtype=float)
     ekf_heading = np.zeros(n, dtype=float)
     ekf_speed = np.zeros(n, dtype=float)
+    ekf_speed_noise_std = np.full(n, np.nan, dtype=float)
     ekf_pos_std = np.zeros(n, dtype=float)
     ekf_innovation = np.full(n, np.nan, dtype=float)
 
@@ -256,13 +281,17 @@ def run_ekf_fusion(
         if apply_zupt and zupt_flag[k] == 1:
             z_v = 0.0
             r_v = 0.05**2
+        elif vibration_event[k]:
+            has_speed_meas = False
+            vibration_rejected_count += 1
         elif np.isfinite(v_ml[k]):
             z_v = max(0.0, float(v_ml[k]))
-            r_v = speed_std_ms**2
+            r_v = speed_std_ms**2 + float(v_ml_std[k]) ** 2
         else:
             has_speed_meas = False
 
         if has_speed_meas:
+            ekf_speed_noise_std[k] = math.sqrt(r_v)
             S_v = float((H_vel @ P @ H_vel.T)[0, 0] + r_v)
             K_v = (P @ H_vel.T) / S_v
             innov_v = z_v - float(x[3])
@@ -314,6 +343,7 @@ def run_ekf_fusion(
             "ekf_lon": ekf_lon,
             "ekf_heading_rad": np.round(ekf_heading, 6),
             "ekf_speed_ms": np.round(ekf_speed, 4),
+            "ekf_speed_noise_std_ms": np.round(ekf_speed_noise_std, 4),
             "ekf_pos_std_m": np.round(ekf_pos_std, 4),
             "ekf_innovation_m": np.round(ekf_innovation, 4),
             "ekf_error_m": np.round(ekf_error, 4),
@@ -357,12 +387,26 @@ def run_ekf_fusion(
         "sample_count": int(n),
         "outage_start_sec": dr_meta["outage_start_sec"],
         "outage_end_sec": dr_meta["outage_end_sec"],
+        "motion_model": {
+            "type": "planar_forward_vehicle_kinematics",
+            "nonholonomic_lateral_velocity_m_s": 0.0,
+            "constraint_method": "state parameterization with scalar forward speed and heading",
+            "independent_lateral_velocity_measurement": False,
+        },
         "parameters": {
             "gnss_noise_std_m": gnss_std_m,
             "speed_noise_std_ms": speed_std_ms,
             "gyro_noise_std_rad_s": gyro_std_rads,
             "process_pos_noise_m": proc_pos_std,
             "gyro_bias_rw_std": bias_rw_std,
+            "ai_speed_uncertainty_used": ai_speed_uncertainty_used,
+            "shock_event_speed_updates_rejected": vibration_rejected_count,
+            "shock_event_rejection_enabled": "vibration_event" in imu_df.columns,
+            "speed_uncertainty_method": (
+                "per-sample prediction dispersion added to speed measurement variance"
+                if ai_speed_uncertainty_used
+                else "fixed speed_noise_std_ms; no model dispersion supplied"
+            ),
         },
         "final_estimated_gyro_bias_rad_s": round(float(x[4]), 6),
         "peak_uncertainty_std_m": round(float(np.max(ekf_pos_std)), 3),
@@ -407,7 +451,21 @@ def load_fusion_status_and_series(
         }
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    df = pd.read_csv(csv_path)
+    chart_columns = {
+        "t_sec",
+        "gnss_available",
+        "ekf_east_m",
+        "ekf_north_m",
+        "dr_east_m",
+        "dr_north_m",
+        "ref_east_m",
+        "ref_north_m",
+        "ekf_error_m",
+        "dr_error_m",
+        "ekf_pos_std_m",
+        "ekf_innovation_m",
+    }
+    df = pd.read_csv(csv_path, usecols=lambda column: column in chart_columns)
     step = max(1, len(df) // max_points)
     v = df.iloc[::step].reset_index(drop=True)
 

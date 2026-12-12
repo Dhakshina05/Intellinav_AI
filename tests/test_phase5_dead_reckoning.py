@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from intellinav import create_app
+from intellinav.dataset_session import DATASET_SESSION_KEY
 from intellinav.services.dead_reckoning import enu_to_latlon, latlon_to_enu
 
 
@@ -28,6 +29,8 @@ class TestPhase5DeadReckoning(unittest.TestCase):
         for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR", "MODELS_DIR"):
             Path(self.app.config[key]).mkdir(parents=True, exist_ok=True)
         self.client = self.app.test_client()
+        with self.client.session_transaction() as browser_session:
+            browser_session[DATASET_SESSION_KEY] = True
 
     def tearDown(self):
         self.temp_dir.cleanup()

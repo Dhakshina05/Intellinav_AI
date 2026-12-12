@@ -113,6 +113,11 @@ def _yaw_rotation_matrix(yaw_deg: float) -> np.ndarray:
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=float)
 
 
+def _wrap_degrees(angle_deg: np.ndarray | float) -> np.ndarray | float:
+    """Wrap degrees to [-180, 180)."""
+    return (np.asarray(angle_deg) + 180.0) % 360.0 - 180.0
+
+
 def _apply_filter(
     data: np.ndarray,
     fs: float,
@@ -190,6 +195,9 @@ def preprocess_dataframe_with_config(
     align_orientation = bool(opts.get("align_orientation", True))
     gravity_source = str(opts.get("gravity_source", "auto")).lower()
     yaw_offset_deg = float(opts.get("yaw_offset_deg", 0.0))
+    yaw_alignment_mode = str(opts.get("yaw_alignment_mode", "manual")).lower()
+    compass_calibration_duration_sec = float(opts.get("compass_calibration_duration_sec", 10.0))
+    compass_min_speed_ms = float(opts.get("compass_min_speed_ms", 3.0))
     remove_gyro_bias = bool(opts.get("remove_gyro_bias", True))
 
     if cutoff_hz <= 0:
@@ -200,6 +208,21 @@ def preprocess_dataframe_with_config(
         raise IMUPreprocessingError("Window size must be at least 3 samples.")
     if gravity_source not in {"auto", "lpf", "mapped"}:
         raise IMUPreprocessingError("gravity_source must be 'auto', 'lpf', or 'mapped'.")
+    if yaw_alignment_mode not in {"manual", "compass_to_drive"}:
+        raise IMUPreprocessingError(
+            "yaw_alignment_mode must be 'manual' or 'compass_to_drive'."
+        )
+    if not math.isfinite(yaw_offset_deg):
+        raise IMUPreprocessingError("yaw_offset_deg must be a finite number.")
+    if (
+        not math.isfinite(compass_calibration_duration_sec)
+        or not 1.0 <= compass_calibration_duration_sec <= 60.0
+    ):
+        raise IMUPreprocessingError(
+            "compass_calibration_duration_sec must be between 1 and 60 seconds."
+        )
+    if not math.isfinite(compass_min_speed_ms) or compass_min_speed_ms < 0:
+        raise IMUPreprocessingError("compass_min_speed_ms must be a finite non-negative number.")
 
     mapping = dataset_cfg["mapping"]
     time_unit = dataset_cfg["options"].get("time_unit", "ms")
@@ -237,6 +260,29 @@ def preprocess_dataframe_with_config(
         missing_counts[col] = miss
     gyro_raw = np.column_stack(gyro_arrays)
 
+    mag_keys = ("mag_x", "mag_y", "mag_z")
+    mapped_mag_keys = [key for key in mag_keys if mapping.get(key)]
+    if mapped_mag_keys and len(mapped_mag_keys) != len(mag_keys):
+        if yaw_alignment_mode == "compass_to_drive":
+            raise IMUPreprocessingError(
+                "Compass yaw calibration requires all three mapped magnetometer columns (mag_x, mag_y, mag_z)."
+            )
+    has_mapped_magnetometer = len(mapped_mag_keys) == len(mag_keys)
+    mag_raw = None
+    if has_mapped_magnetometer:
+        mag_arrays = []
+        for key in mag_keys:
+            col = mapping[key]
+            arr, miss = _clean_numeric_series(df, col)
+            mag_arrays.append(arr)
+            missing_counts[col] = miss
+        mag_raw = np.column_stack(mag_arrays)
+    elif yaw_alignment_mode == "compass_to_drive":
+        raise IMUPreprocessingError(
+            "Compass yaw calibration requires mapped magnetometer X/Y/Z columns. "
+            "Map these on the Dataset page first."
+        )
+
     has_mapped_gravity = all(
         mapping.get(k) for k in ("gravity_x", "gravity_y", "gravity_z")
     )
@@ -269,6 +315,10 @@ def preprocess_dataframe_with_config(
             if mapped_g_raw is not None:
                 mapped_g_raw = np.column_stack(
                     [np.interp(t_uniform, t_sec, mapped_g_raw[:, i]) for i in range(3)]
+                )
+            if mag_raw is not None:
+                mag_raw = np.column_stack(
+                    [np.interp(t_uniform, t_sec, mag_raw[:, i]) for i in range(3)]
                 )
             # Nearest-neighbor index for discrete/reference columns (never interpolate GNSS coords)
             idx_left = np.clip(np.searchsorted(t_sec, t_uniform, side="left"), 0, raw_row_count - 1)
@@ -319,6 +369,14 @@ def preprocess_dataframe_with_config(
     acc_res_norm = np.linalg.norm(acc_residual, axis=1)
     res_std = float(np.std(acc_res_norm)) if len(acc_res_norm) > 1 else 0.0
     vibration_spike_count = int(np.sum(acc_res_norm > (float(np.mean(acc_res_norm)) + 3.0 * res_std))) if res_std > 1e-9 else 0
+    residual_median = float(np.median(acc_res_norm))
+    residual_mad = float(np.median(np.abs(acc_res_norm - residual_median)))
+    vibration_threshold = max(0.5, residual_median + 6.0 * 1.4826 * residual_mad)
+    vibration_event = acc_res_norm > vibration_threshold
+    vibration_window = max(3, int(round(fs)))
+    acc_vibration_rms = np.sqrt(
+        pd.Series(acc_res_norm**2).rolling(vibration_window, min_periods=1).mean().to_numpy()
+    )
 
     # 4. Stationary / ZUPT detection & gyro zero-rate bias estimation
     acc_mag = np.linalg.norm(acc_filt, axis=1)
@@ -349,9 +407,94 @@ def preprocess_dataframe_with_config(
         cos_tilt = np.clip(mean_gravity_phone[2] / mean_g_norm, -1.0, 1.0)
         tilt_deg = float(math.degrees(math.acos(abs(cos_tilt))))
 
+    r_level = _rotation_matrix_align_a_to_b(
+        mean_gravity_phone, np.array([0.0, 0.0, 1.0])
+    )
+    mag_level = (r_level @ mag_raw.T).T if mag_raw is not None else None
+    compass_heading_deg = None
+    if mag_level is not None:
+        compass_heading_deg = np.mod(
+            np.degrees(np.arctan2(-mag_level[:, 0], mag_level[:, 1])), 360.0
+        )
+    yaw_calibration: dict[str, Any] = {
+        "mode": yaw_alignment_mode,
+        "calibrated": False,
+        "sample_count": 0,
+        "circular_concentration": None,
+        "calibration_window_sec": None,
+        "median_horizontal_magnetic_field_ut": None,
+    }
+
+    if yaw_alignment_mode == "compass_to_drive":
+        if not align_orientation:
+            raise IMUPreprocessingError(
+                "Compass yaw calibration requires align_orientation to be enabled."
+            )
+        if mag_level is None or compass_heading_deg is None:
+            raise IMUPreprocessingError(
+                "Compass yaw calibration could not derive a valid leveled magnetometer signal."
+            )
+        if not mapping.get("gnss_heading") or not mapping.get("gnss_speed"):
+            raise IMUPreprocessingError(
+                "Compass-to-driving-direction calibration requires mapped GNSS heading and speed columns."
+            )
+
+        horizontal_field = np.hypot(mag_level[:, 0], mag_level[:, 1])
+        course_deg = np.mod(
+            pd.to_numeric(df[mapping["gnss_heading"]], errors="coerce").to_numpy(dtype=float),
+            360.0,
+        )
+        speed = pd.to_numeric(df[mapping["gnss_speed"]], errors="coerce").to_numpy(dtype=float)
+        if effective_speed_unit == "kmh":
+            speed = speed / 3.6
+
+        calibration_mask = (
+            (t_sec <= compass_calibration_duration_sec)
+            & (speed >= compass_min_speed_ms)
+            & np.isfinite(course_deg)
+            & np.isfinite(compass_heading_deg)
+            & np.isfinite(horizontal_field)
+            & (horizontal_field >= 5.0)
+            & (horizontal_field <= 100.0)
+        )
+        if mapping.get("gnss_accuracy"):
+            accuracy = pd.to_numeric(
+                df[mapping["gnss_accuracy"]], errors="coerce"
+            ).to_numpy(dtype=float)
+            calibration_mask &= np.isfinite(accuracy) & (accuracy <= 25.0)
+
+        differences = np.deg2rad(
+            _wrap_degrees(compass_heading_deg[calibration_mask] - course_deg[calibration_mask])
+        )
+        if len(differences) < 5:
+            raise IMUPreprocessingError(
+                "Compass yaw calibration needs at least 5 moving samples with valid magnetometer "
+                "and GNSS course data in the calibration window. Increase the window or use manual yaw."
+            )
+
+        mean_sin = float(np.mean(np.sin(differences)))
+        mean_cos = float(np.mean(np.cos(differences)))
+        concentration = math.hypot(mean_sin, mean_cos)
+        if concentration < 0.25:
+            raise IMUPreprocessingError(
+                "Compass-to-GNSS heading offsets are inconsistent in the calibration window. "
+                "Check magnetometer calibration or use manual yaw."
+            )
+
+        yaw_offset_deg = float(math.degrees(math.atan2(mean_sin, mean_cos)))
+        yaw_calibration = {
+            "mode": yaw_alignment_mode,
+            "calibrated": True,
+            "sample_count": int(len(differences)),
+            "circular_concentration": round(concentration, 4),
+            "calibration_window_sec": compass_calibration_duration_sec,
+            "median_horizontal_magnetic_field_ut": round(
+                float(np.median(horizontal_field[calibration_mask])), 3
+            ),
+        }
+
     if align_orientation:
         acc_linear_phone = acc_filt - g_vec
-        r_level = _rotation_matrix_align_a_to_b(mean_gravity_phone, np.array([0.0, 0.0, 1.0]))
         r_yaw = _yaw_rotation_matrix(yaw_offset_deg)
         r_total = r_yaw @ r_level
 
@@ -384,9 +527,16 @@ def preprocess_dataframe_with_config(
             "gyro_aligned_x": gyro_aligned[:, 0],
             "gyro_aligned_y": gyro_aligned[:, 1],
             "gyro_aligned_z": gyro_aligned[:, 2],
+            "acc_vibration_rms": np.round(acc_vibration_rms, 5),
+            "vibration_event": vibration_event.astype(int),
             "stationary_flag": stationary_mask.astype(int),
         }
     )
+    if mag_raw is not None and compass_heading_deg is not None:
+        out_df["mag_raw_x"] = mag_raw[:, 0]
+        out_df["mag_raw_y"] = mag_raw[:, 1]
+        out_df["mag_raw_z"] = mag_raw[:, 2]
+        out_df["compass_heading_deg"] = np.round(compass_heading_deg, 3)
 
     trip_col = mapping.get("trip_id")
     if trip_col and trip_col in df.columns:
@@ -420,10 +570,18 @@ def preprocess_dataframe_with_config(
             "acc_filter": acc_filter_info,
             "gyro_filter": gyro_filter_info,
         },
+        "processing_options": {
+            "yaw_alignment_mode": yaw_alignment_mode,
+            "yaw_offset_deg": round(yaw_offset_deg, 2),
+            "compass_calibration_duration_sec": compass_calibration_duration_sec,
+            "compass_min_speed_ms": compass_min_speed_ms,
+        },
         "noise_diagnostics": {
             "acc_vibration_noise_rms": round(acc_noise_rms, 5),
             "gyro_noise_rms": round(gyro_noise_rms, 5),
             "vibration_spike_count": vibration_spike_count,
+            "vibration_event_count": int(np.sum(vibration_event)),
+            "vibration_event_threshold_ms2": round(vibration_threshold, 5),
             "stationary_samples": stationary_count,
             "stationary_ratio_pct": round(100.0 * stationary_count / float(len(out_df)), 2),
             "gyro_bias_rad_s": [round(float(x), 6) for x in gyro_bias.tolist()],
@@ -434,6 +592,8 @@ def preprocess_dataframe_with_config(
             "mean_gravity_phone": [round(float(x), 4) for x in mean_gravity_phone.tolist()],
             "detected_tilt_deg": round(tilt_deg, 2),
             "yaw_offset_deg": round(yaw_offset_deg, 2),
+            "yaw_alignment_mode": yaw_alignment_mode,
+            "yaw_calibration": yaw_calibration,
             "rotation_matrix": [[round(float(v), 5) for v in row] for row in r_total.tolist()],
         },
     }
@@ -494,7 +654,23 @@ def load_preprocessed_summary_and_series(
         return {"ready": False, "meta": None, "series": None}
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    df = pd.read_csv(csv_path)
+    chart_columns = {
+        "t_sec",
+        "acc_raw_x",
+        "acc_raw_y",
+        "acc_raw_z",
+        "acc_aligned_x",
+        "acc_aligned_y",
+        "acc_aligned_z",
+        "gyro_raw_x",
+        "gyro_raw_y",
+        "gyro_raw_z",
+        "gyro_aligned_x",
+        "gyro_aligned_y",
+        "gyro_aligned_z",
+        "stationary_flag",
+    }
+    df = pd.read_csv(csv_path, usecols=lambda column: column in chart_columns)
 
     # Evenly stride downsample ONLY for responsive browser charting
     step = max(1, len(df) // max_points)

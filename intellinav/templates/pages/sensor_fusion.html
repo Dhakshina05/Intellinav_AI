@@ -1,11 +1,17 @@
 {% extends "base.html" %}
 {% block title %}GNSS & INS Sensor Fusion{% endblock %}
 
+{% block extra_css %}
+{% if dataset_active %}
+<link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <!-- Prerequisites Banner -->
 <div class="panel-card p-3 p-md-4 mb-4">
   <h2 class="h6 fw-bold text-uppercase text-muted mb-2">
-    <i class="bi bi-diagram-3 text-primary me-1"></i>Extended Kalman Filter (EKF) Prerequisites
+    <i class="bi bi-diagram-3 text-primary me-1"></i>AI-Assisted GNSS/INS Fusion Prerequisites
   </h2>
   <div id="fusionPrereqBanner">
     <div class="small text-muted">Checking Phase 5 Dead Reckoning &amp; GNSS coordinates...</div>
@@ -17,11 +23,15 @@
 <!-- EKF Tuning Form -->
 <div class="panel-card p-4 mb-4">
   <h2 class="h5 fw-bold mb-2">
-    <i class="bi bi-sliders2 text-primary me-2"></i>5-State EKF Noise &amp; Fusion Configuration
+    <i class="bi bi-sliders2 text-primary me-2"></i>5-State EKF &amp; AI Speed-Uncertainty Fusion
   </h2>
   <p class="small text-muted mb-3">
-    State vector: <code>[East, North, Heading, Speed, GyroBias]</code>. GNSS position updates are
-    strictly skipped during the outage window and resumed automatically when GNSS recovers.
+    State vector: <code>[East, North, Heading, Speed, GyroBias]</code>. The ML speed ensemble's
+    prediction spread increases speed-measurement variance when its members disagree.
+    A flagged shock-like vibration sample skips the ML speed update (stationary zero-speed updates remain active);
+    these are not pothole detections.
+    GNSS position updates are skipped during the simulated outage and resume when the configured window ends.
+    The planar vehicle model assumes zero lateral velocity by construction; it does not use a separate lateral-speed sensor measurement.
   </p>
 
   <form id="ekfFusionForm">
@@ -59,7 +69,7 @@
   <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
       <div class="kpi-tile">
-        <div class="kpi-label">EKF Full-Trip RMSE</div>
+        <div class="kpi-label">AI-Assisted EKF Full-Trip RMSE</div>
         <div class="kpi-value text-success" id="ekfKpiFullRmse">&mdash;</div>
         <div class="small text-muted mt-1" id="ekfKpiFullSub">&mdash;</div>
       </div>
@@ -127,6 +137,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
-<script src="{{ url_for('static', filename='js/sensor_fusion.js') }}"></script>
+{% if dataset_active %}
+<script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+{% endif %}
+<script defer src="{{ url_for('static', filename='js/sensor_fusion.js', v=app_version) }}"></script>
 {% endblock %}

@@ -1,9 +1,9 @@
 {
-  "trained_at_utc": "2026-12-11T05:18:51.042279+00:00",
+  "trained_at_utc": "2026-12-11T12:03:23.067714+00:00",
   "model_type": "random_forest",
   "model_label": "Random Forest Regressor (Scikit-learn)",
   "window_sec": 2.0,
-  "feature_count": 32,
+  "feature_count": 34,
   "feature_names": [
     "acc_x",
     "acc_y",
@@ -19,6 +19,8 @@
     "acc_horiz_std_short",
     "acc_horiz_rms_short",
     "gyro_total_rms_short",
+    "vibration_rms_mean_short",
+    "vibration_event_ratio_short",
     "acc_x_mean",
     "acc_x_std",
     "acc_y_mean",
@@ -39,69 +41,82 @@
     "stationary_ratio"
   ],
   "train_trips": [
-    "S-S3a"
+    "S-S1",
+    "S-S3a",
+    "S-S3b",
+    "S-Vw7"
   ],
   "test_trips": [
-    "S-S3b"
+    "S-Y1"
   ],
   "train_trip_keys": [
-    "raw::S-S3a.csv::S-S3a"
+    "raw::S-S1.csv::S-S1",
+    "raw::S-S3a.csv::S-S3a",
+    "raw::S-S3b.csv::S-S3b",
+    "uploads::S-Vw7.csv::S-Vw7"
   ],
   "test_trip_keys": [
-    "raw::S-S3b.csv::S-S3b"
+    "uploads::S-Y1.csv::S-Y1"
   ],
-  "train_samples": 24621,
-  "test_samples": 6813,
+  "train_samples": 84780,
+  "test_samples": 70244,
+  "training_residual_std_ms": 1.7877,
+  "speed_uncertainty_method": "per-tree prediction standard deviation (uncalibrated)",
+  "preprocess_options": {
+    "yaw_alignment_mode": "manual",
+    "compass_calibration_duration_sec": 10.0,
+    "compass_min_speed_ms": 3.0
+  },
   "test_metrics": {
-    "rmse_ms": 3.8425,
-    "mae_ms": 2.9751,
-    "max_error_ms": 15.4219,
-    "r2_score": -0.6295,
-    "rmse_kmh": 13.833,
-    "mae_kmh": 10.71,
-    "baseline_mean_rmse_ms": 5.6775
+    "rmse_ms": 4.1911,
+    "mae_ms": 3.3522,
+    "max_error_ms": 17.6106,
+    "r2_score": 0.3367,
+    "rmse_kmh": 15.088,
+    "mae_kmh": 12.068,
+    "baseline_mean_rmse_ms": 5.1532
   },
   "train_metrics": {
-    "rmse_ms": 1.4156,
-    "mae_ms": 0.9389,
-    "max_error_ms": 11.3398,
-    "r2_score": 0.9413,
-    "rmse_kmh": 5.096,
-    "mae_kmh": 3.38,
-    "baseline_mean_rmse_ms": 5.8425
+    "rmse_ms": 1.7877,
+    "mae_ms": 1.2796,
+    "max_error_ms": 11.4471,
+    "r2_score": 0.8721,
+    "rmse_kmh": 6.436,
+    "mae_kmh": 4.606,
+    "baseline_mean_rmse_ms": 4.9984
   },
   "top_features": [
     {
       "feature": "acc_z_std",
-      "importance": 0.3567
-    },
-    {
-      "feature": "gyro_total_rms",
-      "importance": 0.1582
+      "importance": 0.4031
     },
     {
       "feature": "gyro_x_std",
-      "importance": 0.0996
+      "importance": 0.1125
+    },
+    {
+      "feature": "gyro_total_rms",
+      "importance": 0.1043
+    },
+    {
+      "feature": "vibration_rms_mean_short",
+      "importance": 0.0493
     },
     {
       "feature": "acc_x_mean",
-      "importance": 0.071
-    },
-    {
-      "feature": "acc_y_mean",
-      "importance": 0.0431
+      "importance": 0.0375
     },
     {
       "feature": "gyro_z_std",
-      "importance": 0.0328
+      "importance": 0.0334
     },
     {
-      "feature": "acc_horiz_max",
-      "importance": 0.0279
+      "feature": "acc_y_mean",
+      "importance": 0.0306
     },
     {
-      "feature": "acc_total_rms",
-      "importance": 0.0246
+      "feature": "gyro_y_std",
+      "importance": 0.0259
     }
   ],
   "model_file": "speed_model.joblib"

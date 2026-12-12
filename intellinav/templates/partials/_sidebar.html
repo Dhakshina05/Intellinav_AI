@@ -1,67 +1,68 @@
 <aside class="app-sidebar" id="desktopSidebar" aria-label="Primary Navigation">
   <div class="sidebar-brand">
     <a href="{{ url_for('pages.home') }}" class="text-decoration-none d-flex align-items-center gap-2">
-      <div class="rounded bg-info bg-opacity-25 text-info p-2 d-flex align-items-center justify-content-center">
-        <i class="bi bi-compass fs-5"></i>
+      <div class="sidebar-brand-mark d-flex align-items-center justify-content-center" aria-hidden="true">
+        <i class="bi bi-compass"></i>
       </div>
       <div>
         <div class="sidebar-brand-title">{{ app_name }}</div>
-        <div class="sidebar-brand-sub">GNSS-Denied Navigation</div>
+        <div class="sidebar-brand-sub">POSITIONING WORKSPACE</div>
       </div>
     </a>
   </div>
 
   <nav class="sidebar-nav">
-    <div class="sidebar-section-label">Core Workspace</div>
+    <div class="sidebar-section-label">Workspace</div>
     {% for item in nav_items %}
       {% if item.id in ['home', 'dashboard'] %}
         <a href="{{ url_for(item.endpoint) }}"
-           class="sidebar-link {{ 'active' if active_page == item.id else '' }}">
+           class="sidebar-link {{ 'active' if active_page == item.id else '' }}"
+           {% if active_page == item.id %}aria-current="page"{% endif %}>
           <span class="sidebar-link-main">
             <i class="bi {{ item.icon }}"></i>
             <span class="text-truncate">{{ item.short_title }}</span>
           </span>
-          <span class="sidebar-phase-pill">P{{ item.phase }}</span>
+          <span class="sidebar-phase-pill">{{ "%02d"|format(item.phase) }}</span>
         </a>
       {% endif %}
     {% endfor %}
 
-    <div class="sidebar-section-label">Pipeline Modules</div>
+    <div class="sidebar-section-label">Analysis</div>
     {% for item in nav_items %}
       {% if item.id not in ['home', 'dashboard', 'about'] %}
         <a href="{{ url_for(item.endpoint) }}"
-           class="sidebar-link {{ 'active' if active_page == item.id else '' }}">
+           class="sidebar-link {{ 'active' if active_page == item.id else '' }}"
+           {% if active_page == item.id %}aria-current="page"{% endif %}>
           <span class="sidebar-link-main">
             <i class="bi {{ item.icon }}"></i>
             <span class="text-truncate">{{ item.short_title }}</span>
           </span>
-          <span class="sidebar-phase-pill">P{{ item.phase }}</span>
+          <span class="sidebar-phase-pill">{{ "%02d"|format(item.phase) }}</span>
         </a>
       {% endif %}
     {% endfor %}
 
-    <div class="sidebar-section-label">Documentation</div>
+    <div class="sidebar-section-label">Reference</div>
     {% for item in nav_items %}
       {% if item.id == 'about' %}
         <a href="{{ url_for(item.endpoint) }}"
-           class="sidebar-link {{ 'active' if active_page == item.id else '' }}">
+           class="sidebar-link {{ 'active' if active_page == item.id else '' }}"
+           {% if active_page == item.id %}aria-current="page"{% endif %}>
           <span class="sidebar-link-main">
             <i class="bi {{ item.icon }}"></i>
             <span class="text-truncate">{{ item.short_title }}</span>
           </span>
-          <span class="sidebar-phase-pill">P{{ item.phase }}</span>
+          <span class="sidebar-phase-pill">{{ "%02d"|format(item.phase) }}</span>
         </a>
       {% endif %}
     {% endfor %}
   </nav>
 
-  <div class="p-3 border-top border-secondary border-opacity-25 small text-secondary">
-    <div class="d-flex justify-content-between">
-      <span>Current Build</span>
-      <span class="text-info fw-semibold">Phase 5</span>
-    </div>
-    <div class="mt-1" style="font-size: 0.74rem;">
-      Flask &bull; Bootstrap 5 &bull; Scikit-learn &bull; EKF
+  <div class="sidebar-footnote">
+    <span class="sidebar-footnote-mark" aria-hidden="true"></span>
+    <div>
+      <div class="small fw-semibold">Analysis workspace</div>
+      <div class="sidebar-brand-sub">GNSS + inertial positioning</div>
     </div>
   </div>
 </aside>

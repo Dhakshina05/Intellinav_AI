@@ -3,6 +3,7 @@ Phase 4 test suite for IntelliNav AI: AI Speed Prediction, Trip Splitting & Jobl
 """
 
 import io
+import json
 import math
 from pathlib import Path
 import tempfile
@@ -12,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from intellinav import create_app
+from intellinav.dataset_session import DATASET_SESSION_KEY
 from intellinav.services.speed_model import extract_imu_window_features
 
 
@@ -53,6 +55,8 @@ class TestPhase4SpeedPrediction(unittest.TestCase):
         for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR", "MODELS_DIR"):
             Path(self.app.config[key]).mkdir(parents=True, exist_ok=True)
         self.client = self.app.test_client()
+        with self.client.session_transaction() as browser_session:
+            browser_session[DATASET_SESSION_KEY] = True
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -98,6 +102,8 @@ class TestPhase4SpeedPrediction(unittest.TestCase):
                 "gyro_aligned_x": [0.01] * 6,
                 "gyro_aligned_y": [0.0] * 6,
                 "gyro_aligned_z": [0.02] * 6,
+                "acc_vibration_rms": [0.0, 0.1, 0.2, 0.3, 0.2, 0.1],
+                "vibration_event": [0, 0, 1, 0, 0, 0],
                 "stationary_flag": [0] * 6,
                 "ref_speed_ms": [9999.0] * 6,
                 "ref_lat": [52.4] * 6,
@@ -109,6 +115,8 @@ class TestPhase4SpeedPrediction(unittest.TestCase):
             self.assertFalse(col.startswith("ref_"))
             self.assertNotIn("gnss", col.lower())
             self.assertNotIn("gps", col.lower())
+        self.assertIn("vibration_rms_mean_short", names)
+        self.assertIn("vibration_event_ratio_short", names)
         self.assertFalse((feat_df > 1000).any().any())
 
     def test_trip_split_enforces_no_leakage_and_min_two_trips(self):
@@ -165,12 +173,23 @@ class TestPhase4SpeedPrediction(unittest.TestCase):
         prep_resp = self.client.post("/api/imu/preprocess", json={"filter_method": "butterworth"})
         self.assertEqual(prep_resp.status_code, 200)
 
+        legacy_meta_path = Path(self.app.config["PROCESSED_DATA_DIR"]) / "preprocessed_imu_meta.json"
+        legacy_meta = json.loads(legacy_meta_path.read_text(encoding="utf-8"))
+        legacy_meta.pop("processing_options", None)
+        legacy_meta_path.write_text(json.dumps(legacy_meta), encoding="utf-8")
+
         pred_resp = self.client.post("/api/speed/predict")
         self.assertEqual(pred_resp.status_code, 200)
         pred_data = pred_resp.get_json()
         self.assertIsNotNone(pred_data["active_prediction_meta"])
         self.assertFalse(pred_data["active_prediction_meta"]["trained_on_this_trip"])
         self.assertTrue((Path(self.app.config["PROCESSED_DATA_DIR"]) / "predicted_speed.csv").is_file())
+        predictions = pd.read_csv(
+            Path(self.app.config["PROCESSED_DATA_DIR"]) / "predicted_speed.csv"
+        )
+        self.assertIn("pred_speed_std_ms", predictions.columns)
+        self.assertTrue(np.isfinite(predictions["pred_speed_std_ms"]).all())
+        self.assertGreaterEqual(predictions["pred_speed_std_ms"].min(), 0.0)
 
         # Also verify Ridge baseline model works cleanly
         ridge_resp = self.client.post(

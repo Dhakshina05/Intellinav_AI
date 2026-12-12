@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from intellinav import create_app
+from intellinav.dataset_session import DATASET_SESSION_KEY
 from intellinav.services.dead_reckoning import enu_to_latlon
 
 
@@ -28,6 +29,8 @@ class TestPhase6SensorFusion(unittest.TestCase):
         for key in ("RAW_DATA_DIR", "UPLOAD_FOLDER", "PROCESSED_DATA_DIR", "MODELS_DIR"):
             Path(self.app.config[key]).mkdir(parents=True, exist_ok=True)
         self.client = self.app.test_client()
+        with self.client.session_transaction() as browser_session:
+            browser_session[DATASET_SESSION_KEY] = True
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -222,6 +225,49 @@ class TestPhase6SensorFusion(unittest.TestCase):
         self.assertEqual(dash_page.status_code, 200)
         self.assertIn(b"EKF GNSS/INS Fusion", dash_page.data)
         self.assertIn(b"Outage + Recovery", dash_page.data)
+
+    def test_ai_speed_dispersion_inflates_measurement_noise_and_reports_nhc_assumption(self):
+        self._prepare_trip_and_run_dr(include_gnss=True)
+        proc_dir = Path(self.app.config["PROCESSED_DATA_DIR"])
+        pred_path = proc_dir / "predicted_speed.csv"
+        pred_df = pd.read_csv(pred_path)
+        model_spread = np.linspace(0.1, 1.0, len(pred_df))
+        pred_df["pred_speed_std_ms"] = model_spread
+        pred_df.to_csv(pred_path, index=False)
+
+        resp = self.client.post("/api/fusion/run", json={"speed_noise_std_ms": 0.8})
+        self.assertEqual(resp.status_code, 200)
+        meta = resp.get_json()["meta"]
+        fused_df = pd.read_csv(proc_dir / "ekf_fusion.csv")
+
+        self.assertTrue(meta["parameters"]["ai_speed_uncertainty_used"])
+        self.assertEqual(meta["motion_model"]["nonholonomic_lateral_velocity_m_s"], 0.0)
+        self.assertFalse(meta["motion_model"]["independent_lateral_velocity_measurement"])
+        expected_std = np.sqrt(0.8**2 + model_spread**2)
+        np.testing.assert_allclose(
+            fused_df["ekf_speed_noise_std_ms"].to_numpy(dtype=float),
+            expected_std,
+            atol=1e-4,
+        )
+
+    def test_shock_event_rejects_speed_measurement_for_that_sample(self):
+        self._prepare_trip_and_run_dr(include_gnss=True)
+        proc_dir = Path(self.app.config["PROCESSED_DATA_DIR"])
+        imu_path = proc_dir / "preprocessed_imu.csv"
+        imu_df = pd.read_csv(imu_path)
+        imu_df["vibration_event"] = 0
+        imu_df.loc[50, "vibration_event"] = 1
+        imu_df.to_csv(imu_path, index=False)
+
+        resp = self.client.post("/api/fusion/run", json={})
+        self.assertEqual(resp.status_code, 200)
+        meta = resp.get_json()["meta"]
+        fused_df = pd.read_csv(proc_dir / "ekf_fusion.csv")
+
+        self.assertEqual(meta["parameters"]["shock_event_speed_updates_rejected"], 1)
+        self.assertTrue(meta["parameters"]["shock_event_rejection_enabled"])
+        self.assertTrue(np.isnan(fused_df.loc[50, "ekf_speed_noise_std_ms"]))
+        self.assertTrue(np.isfinite(fused_df.loc[49, "ekf_speed_noise_std_ms"]))
 
 
 if __name__ == "__main__":

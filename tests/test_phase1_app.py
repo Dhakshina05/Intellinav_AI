@@ -11,6 +11,7 @@ Verifies:
 import unittest
 
 from intellinav import create_app
+from intellinav.dataset_session import DATASET_SESSION_KEY
 from intellinav.routes.pages import NAV_ITEMS
 
 
@@ -59,6 +60,27 @@ class TestPhase1App(unittest.TestCase):
         self.assertIn("directories", payload)
         self.assertIn("libraries", payload)
         self.assertTrue(payload["libraries"]["flask"])
+
+    def test_versioned_static_assets_are_cached_immutably(self):
+        response = self.client.get("/static/js/main.js?v=cache-test")
+        self.assertEqual(response.status_code, 200)
+        cache_control = response.headers["Cache-Control"]
+        self.assertIn("max-age=31536000", cache_control)
+        self.assertIn("immutable", cache_control)
+        response.close()
+
+    def test_chart_dependencies_are_preconnected_and_deferred(self):
+        inactive_page = self.client.get("/imu-monitoring")
+        self.assertNotIn(b"plotly-2.35.2.min.js", inactive_page.data)
+
+        with self.client.session_transaction() as browser_session:
+            browser_session[DATASET_SESSION_KEY] = True
+        response = self.client.get("/imu-monitoring")
+        html = response.get_data(as_text=True)
+        head = html.split("</head>", 1)[0]
+        self.assertIn('rel="preconnect" href="https://cdn.plot.ly"', head)
+        self.assertIn('<script defer src="https://cdn.plot.ly/', html)
+        self.assertIn('<script defer src="/static/js/imu_monitoring.js?', html)
 
     def test_modules_endpoint(self):
         """GET /api/modules should return metadata for all 10 modules."""

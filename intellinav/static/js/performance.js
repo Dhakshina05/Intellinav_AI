@@ -439,6 +439,6 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initControls();
-    loadStatus();
+    if (document.body.dataset.datasetActive === "true") loadStatus();
   });
 })();
