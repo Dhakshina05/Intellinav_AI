@@ -205,9 +205,16 @@ def plan_outages(trip: Trip, n_per_setting: int, rng: np.random.Generator, warmu
         return []
     plans = []
     for kind, budget in settings:
-        picks = rng.choice(moving, size=min(n_per_setting, len(moving)), replace=False)
+        # Settings added after the first published run draw from their own generator,
+        # so the original outages (and results/regression_baseline.json) stay reproducible.
+        g = rng if (kind, budget) in _ORIGINAL_SETTINGS else np.random.default_rng(
+            [int(budget), len(t), int(t[moving[0]] * 1000) % (2 ** 31)])
+        picks = g.choice(moving, size=min(n_per_setting, len(moving)), replace=False)
         plans += [(kind, budget, float(t[p])) for p in picks]
     return plans
+
+
+_ORIGINAL_SETTINGS = {("time", 30.0), ("time", 60.0), ("time", 120.0), ("distance", 50.0), ("distance", 1000.0)}
 
 
 def summarise(results: list[OutageResult]) -> pd.DataFrame:

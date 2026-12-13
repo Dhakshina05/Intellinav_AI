@@ -29,6 +29,22 @@
         "drift_pct_p90": 88.022,
         "pass_rate_10pct": 0.078
       },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 407.105,
+        "drift_pct_median": 40.624,
+        "drift_pct_p90": 98.214,
+        "pass_rate_10pct": 0.0
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 24.998,
+        "drift_pct_median": 21.343,
+        "drift_pct_p90": 78.641,
+        "pass_rate_10pct": 0.238
+      },
       "30 s": {
         "n": 105.0,
         "mean_distance_m": 354.448,
@@ -70,6 +86,22 @@
         "drift_pct_median": 22.317,
         "drift_pct_p90": 65.528,
         "pass_rate_10pct": 0.194
+      },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 136.304,
+        "drift_pct_median": 13.62,
+        "drift_pct_p90": 26.033,
+        "pass_rate_10pct": 0.222
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 24.342,
+        "drift_pct_median": 19.902,
+        "drift_pct_p90": 79.076,
+        "pass_rate_10pct": 0.229
       },
       "30 s": {
         "n": 105.0,
@@ -113,6 +145,22 @@
         "drift_pct_p90": 54.318,
         "pass_rate_10pct": 0.252
       },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 218.029,
+        "drift_pct_median": 21.801,
+        "drift_pct_p90": 29.075,
+        "pass_rate_10pct": 0.111
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 18.07,
+        "drift_pct_median": 16.837,
+        "drift_pct_p90": 47.762,
+        "pass_rate_10pct": 0.286
+      },
       "30 s": {
         "n": 105.0,
         "mean_distance_m": 354.448,
@@ -154,6 +202,22 @@
         "drift_pct_median": 21.75,
         "drift_pct_p90": 57.158,
         "pass_rate_10pct": 0.233
+      },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 218.029,
+        "drift_pct_median": 21.801,
+        "drift_pct_p90": 29.206,
+        "pass_rate_10pct": 0.0
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 20.231,
+        "drift_pct_median": 18.04,
+        "drift_pct_p90": 57.237,
+        "pass_rate_10pct": 0.286
       },
       "30 s": {
         "n": 105.0,
@@ -197,6 +261,22 @@
         "drift_pct_p90": 53.696,
         "pass_rate_10pct": 0.408
       },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 215.994,
+        "drift_pct_median": 21.584,
+        "drift_pct_p90": 24.923,
+        "pass_rate_10pct": 0.222
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 18.943,
+        "drift_pct_median": 16.135,
+        "drift_pct_p90": 57.553,
+        "pass_rate_10pct": 0.267
+      },
       "30 s": {
         "n": 105.0,
         "mean_distance_m": 354.448,
@@ -238,6 +318,22 @@
         "drift_pct_median": 14.079,
         "drift_pct_p90": 58.227,
         "pass_rate_10pct": 0.388
+      },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 215.994,
+        "drift_pct_median": 21.584,
+        "drift_pct_p90": 24.626,
+        "pass_rate_10pct": 0.222
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 19.273,
+        "drift_pct_median": 16.917,
+        "drift_pct_p90": 52.174,
+        "pass_rate_10pct": 0.295
       },
       "30 s": {
         "n": 105.0,
@@ -281,6 +377,22 @@
         "drift_pct_p90": 39.404,
         "pass_rate_10pct": 0.262
       },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 130.127,
+        "drift_pct_median": 13.008,
+        "drift_pct_p90": 42.673,
+        "pass_rate_10pct": 0.222
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 12.591,
+        "drift_pct_median": 11.603,
+        "drift_pct_p90": 33.306,
+        "pass_rate_10pct": 0.448
+      },
       "30 s": {
         "n": 105.0,
         "mean_distance_m": 354.448,
@@ -323,6 +435,22 @@
         "drift_pct_p90": 27.053,
         "pass_rate_10pct": 0.505
       },
+      "1 km @ 50-70 km/h": {
+        "n": 9.0,
+        "mean_distance_m": 1001.012,
+        "drift_m_median": 119.287,
+        "drift_pct_median": 11.928,
+        "drift_pct_p90": 17.877,
+        "pass_rate_10pct": 0.444
+      },
+      "10 s": {
+        "n": 105.0,
+        "mean_distance_m": 122.773,
+        "drift_m_median": 10.902,
+        "drift_pct_median": 10.669,
+        "drift_pct_p90": 30.43,
+        "pass_rate_10pct": 0.486
+      },
       "30 s": {
         "n": 105.0,
         "mean_distance_m": 354.448,
@@ -349,5 +477,5 @@
       }
     }
   },
-  "runtime_s": 328.5
+  "runtime_s": 359.4
 }

@@ -21,17 +21,19 @@ This branch completes the SIH problem statement end to end:
 | Offline map matching inside the filter | `mapmatch/` (offline OSM graph, topology-aware constraint) |
 | Position plots, metrics, model cards | `results/` (`idr bench`), website **Benchmark** page |
 
-### Results (held-out test trips, 523 outages per setup, VBOX ground truth)
+### Results (held-out test trips, 628 outages per setup, VBOX ground truth)
 
 Median drift as % of distance travelled during the GNSS outage (target: under 10 %):
 
-| Setup | 50 m | 1 km | 30 s | 60 s | 120 s |
-|---|---|---|---|---|---|
-| Baseline: gyro + last GNSS speed (phone) | 18.8 | 34.8 | 30.3 | 29.4 | 39.8 |
-| **Phone: full engine (AI + map)** | 17.0 | 14.1 | 13.7 | 11.6 | 17.5 |
-| **Vehicle-grade IMU: full engine + map** | 13.0 | **9.9** | **9.3** | **6.1** | 10.5 |
+| Setup | 10 s | 30 s | 60 s | 120 s | 50 m | 1 km | 1 km at 50-70 km/h* |
+|---|---|---|---|---|---|---|---|
+| Baseline: gyro + last GNSS speed (phone) | 21.3 | 29.8 | 29.9 | 40.0 | 19.8 | 35.9 | 40.6 |
+| **Phone: full engine (AI + map)** | 16.9 | 13.7 | 11.6 | 17.5 | 16.9 | 14.1 | 21.6 |
+| **Vehicle-grade IMU: full engine + map** | 10.7 | **9.3** | **6.1** | 10.5 | 13.0 | **9.9** | 11.9 |
 
-Honest reading: the engine halves the phone drift, and with a vehicle-grade IMU the median meets the 10 % target for 1 km and 30 to 60 s outages, though not in every single outage (50 to 58 % of those outages are individually under 10 %). The phone IMU in IO-VNBD does not reach the target. Its GNSS is logged only every ~10 s, which limits calibration, and the 50 m / under-5 m target is not met by either sensor. Full tables: `results/summary.csv`, `results/per_trip.csv`, `results/MODEL_CARDS.md`.
+\* only 9 outages fell in the 50-70 km/h band, so this column is indicative.
+
+Honest reading: the engine halves the phone drift, and with a vehicle-grade IMU the median meets the 10 % target for 1 km and 30 to 60 s outages, though not in every single outage (46 to 58 % of individual outages are under 10 %). The phone IMU in IO-VNBD does not reach the target. Its GNSS is logged only every ~10 s, which limits calibration, and the 50 m / under-5 m target is not met by either sensor. Full tables: `results/summary.csv`, `results/per_trip.csv`, `results/MODEL_CARDS.md`.
 
 Engine cost on an Apple M1 (Python, one core): 45 µs per sample at 200 Hz, 110× real time. The Dart engine reproduces the Python engine to 2 µm on a real trip (`mobile/test`).
 
@@ -46,7 +48,9 @@ bash scripts/fetch_iovnbd.sh                                   # IO-VNBD Synchro
 .venv/bin/idr throughput --rates 10 100 200
 ```
 
-Mobile app: `cd mobile && flutter test && flutter build apk --release` (needs JDK 17). The app's **Replay** mode plays an IO-VNBD trip with a **Simulate tunnel** button; **Live** mode uses the phone's accelerometer, gyroscope and GNSS.
+Mobile app: `cd mobile && flutter test && flutter build apk --release` (needs JDK 17). The app's **Replay** mode plays an IO-VNBD trip with a **Simulate tunnel** button; **Live** mode uses the phone's accelerometer, gyroscope and GNSS, with the bundled offline **Chennai** road map (`python scripts/build_osm_graph.py --city chennai`; add other cities to `CITIES` in that script).
+
+Team guide (what changed, step-by-step testing, demo script): [`docs/GUIDE.md`](docs/GUIDE.md).
 
 Retraining: `idr train all`, then `python scripts/export_mobile_assets.py` to copy the models into the app and refresh its golden vectors.
 
@@ -86,7 +90,7 @@ IntelliNav_AI/
 
 ---
 
-## Implemented Website Pages (10 Routes)
+## Implemented Website Pages (14 Routes)
 
 | # | Page | Route | Phase 1 Status |
 |---|------|-------|----------------|
@@ -99,7 +103,11 @@ IntelliNav_AI/
 | 7 | GNSS & INS Sensor Fusion | `/sensor-fusion` | **Active (Phase 6)** — 5-state EKF fusing IMU, ML speed, and GNSS recovery fixes |
 | 8 | OpenStreetMap Map Matching | `/map-matching` | **Active (Phase 7)** — Overpass road network + Viterbi HMM snapping + Leaflet map |
 | 9 | Performance Analysis | `/performance` | **Active (Phase 8)** — Ground-truth RMSE/MAE/P95, outage stress sweep, JSON/CSV export |
-| 10 | About Project | `/about` | Active (Methodology, safeguards, tech stack) |
+| 10 | AI Edge Engine | `/edge-engine` | **Active (v2)** — run `idr_engine` on any trip with a GNSS blackout, phone or vehicle IMU, map on/off |
+| 11 | Calibration & AI Fusion | `/calibration-ai` | **Active (v2)** — online mounting calibration, AI speed with uncertainty, stop/bump/handling detection |
+| 12 | Outage Benchmark | `/benchmark` | **Active (v2)** — held-out test results, plots, per-trip table, throughput |
+| 13 | Downloads | `/downloads` | **Active (v2)** — APK, models, results |
+| 14 | About Project | `/about` | Active (Methodology, safeguards, tech stack) |
 
 ---
 
