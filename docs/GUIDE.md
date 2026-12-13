@@ -31,7 +31,7 @@ Now it has:
 | Map matching | online Overpass, after the trip, +0.1 % | offline road graph inside the filter, live |
 | Mobile app | none | Flutter Android app, offline maps (incl. Chennai) |
 | Edge engine | none | `idr` command, Docker, any IMU rate 10 to 200+ Hz |
-| Tests | Flask page tests | 67 Python tests, regression gate, Flutter parity tests, CI |
+| Tests | Flask page tests | 66 Python tests, regression gate, Flutter parity tests, CI |
 
 ### What changed, area by area
 
