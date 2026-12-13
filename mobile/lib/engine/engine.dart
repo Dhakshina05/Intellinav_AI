@@ -57,7 +57,7 @@ class IdrEngine {
   List<double>? _accLp;
   List<double> _displayOff = [0, 0];
   double lastOmega = 0;
-  List<double> _accSum = [0, 0, 0], _gyrSum = [0, 0, 0];
+  final List<double> _accSum = [0, 0, 0], _gyrSum = [0, 0, 0];
   int _nSum = 0;
   double? _nextTick;
 

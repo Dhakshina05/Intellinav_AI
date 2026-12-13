@@ -39,26 +39,29 @@ class _NavScreenState extends State<NavScreen> with SingleTickerProviderStateMix
   double _shownCourse = 0;
   bool _follow = true, _tiles = false, _mapReady = false;
   List<Polyline> _roads = [];
+  int _roadsVersion = -1;
 
   @override
   void initState() {
     super.initState();
-    c.load().then((_) => setState(() => _roads = _roadPolylines()));
+    c.load().then((_) => setState(_refreshRoads));
     _ticker = createTicker(_onFrame)..start();
   }
 
-  List<Polyline> _roadPolylines() {
+  void _refreshRoads() {
+    _roadsVersion = c.mapVersion;
     final g = c.graph;
-    if (g == null) return [];
-    return [
-      for (final e in g.edges)
-        Polyline(points: [LatLng(g.nodesLL[e[0]][0], g.nodesLL[e[0]][1]), LatLng(g.nodesLL[e[1]][0], g.nodesLL[e[1]][1])],
-            color: const Color(0x55808080), strokeWidth: 3)
-    ];
+    _roads = g == null
+        ? []
+        : [
+            for (final line in g.wayPolylines())
+              Polyline(points: [for (final p in line) LatLng(p[0], p[1])], color: const Color(0x55808080), strokeWidth: 3)
+          ];
   }
 
   // Glide the icon toward the latest engine state every frame (no jumps).
   void _onFrame(Duration _) {
+    if (c.mapVersion != _roadsVersion) setState(_refreshRoads);
     final s = c.state;
     if (s == null || !s.lat.isFinite) return;
     final target = LatLng(s.lat, s.lon);
@@ -202,9 +205,10 @@ class _ModeBanner extends StatelessWidget {
             Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
                 s == null
-                    ? (c.source == Source.replay ? 'Press play to replay trip ${c.tripName}' : 'Press play to start live sensors')
+                    ? (c.source == Source.replay ? 'Press play to replay trip ${c.tripName}' : (c.mapLoading ? 'Loading offline city maps…' : 'Press play to start live sensors'))
                     : '±${s.posStd.toStringAsFixed(1)} m  ·  ${s.calibrated ? 'calibrated' : 'calibrating…'}'
-                        '${c.errorM != null ? '  ·  error vs truth ${c.errorM!.toStringAsFixed(1)} m' : ''}',
+                        '${c.errorM != null ? '  ·  error vs truth ${c.errorM!.toStringAsFixed(1)} m' : ''}'
+                        '${c.source == Source.live ? '  ·  ${c.mapName == null ? 'no offline map here' : 'map: ${c.mapName!.replaceFirst('city_', '')}'}' : ''}',
                 style: Theme.of(context).textTheme.bodySmall),
           ])),
           if (s != null)

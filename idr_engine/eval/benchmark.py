@@ -195,7 +195,8 @@ def run_trip(trip: Trip, cfg_factory, ml_out: np.ndarray | None, outages: list[t
 
 
 def plan_outages(trip: Trip, n_per_setting: int, rng: np.random.Generator, warmup_s: float = 240.0,
-                 settings=(("time", 30.0), ("time", 60.0), ("time", 120.0), ("distance", 50.0), ("distance", 1000.0))):
+                 settings=(("time", 30.0), ("time", 60.0), ("time", 120.0), ("distance", 50.0), ("distance", 1000.0),
+                           ("time", 10.0))):
     df = trip.df
     t = df["t"].to_numpy()
     v = df["gt_speed"].to_numpy()
@@ -213,11 +214,9 @@ def summarise(results: list[OutageResult]) -> pd.DataFrame:
     if not results:
         return pd.DataFrame()
     df = pd.DataFrame([asdict(r) for r in results])
-    rows = []
-    for (kind, budget), g in df.groupby(["kind", "budget"]):
-        rows.append({
-            "setting": f"{int(budget)} {'s' if kind == 'time' else 'm'}",
-            "kind": kind, "budget": budget, "n": len(g),
+    def row(setting, kind, budget, g):
+        return {
+            "setting": setting, "kind": kind, "budget": budget, "n": len(g),
             "mean_distance_m": g.distance_m.mean(),
             "drift_m_median": g.drift_m.median(), "drift_m_p90": g.drift_m.quantile(0.9),
             "drift_pct_median": g.drift_pct.median(), "drift_pct_mean": g.drift_pct.mean(),
@@ -227,7 +226,13 @@ def summarise(results: list[OutageResult]) -> pd.DataFrame:
             "scale_err_pct_median": g.scale_err_pct.median(),
             "abs_scale_err_pct_median": g.scale_err_pct.abs().median(),
             "angle_err_deg_median": g.angle_err_deg.median(),
-        })
+        }
+
+    rows = [row(f"{int(b)} {'s' if k == 'time' else 'm'}", k, b, g) for (k, b), g in df.groupby(["kind", "budget"])]
+    # Problem statement case: 1 km driven at about 60 km/h (mean speed 50-70 km/h)
+    g60 = df[(df.kind == "distance") & (df.budget == 1000.0) & df.mean_speed_ms.between(50 / 3.6, 70 / 3.6)]
+    if len(g60):
+        rows.append(row("1 km @ 50-70 km/h", "distance_60kmh", 1000.0, g60))
     return pd.DataFrame(rows).sort_values(["kind", "budget"])
 
 
@@ -245,7 +250,7 @@ ABLATIONS = {
                                  use_tracker=False, use_map=True),
 }
 
-OSM_DIR = Path("data/osm")
+OSM_DIR = Path(__file__).resolve().parents[2] / "data" / "osm"
 
 
 def _graph_for(trip_name: str):

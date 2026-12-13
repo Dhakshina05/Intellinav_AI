@@ -26,7 +26,9 @@ import pandas as pd
 G = 9.80665
 SAMPLE_DT = 0.1
 
-DEFAULT_ROOT = Path("data/raw/iovnbd_sync/Synchronised V abd S datasets/Uncategorised IOVNB Dataset")
+# Resolved from the repository root, so the loader works from any working directory.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ROOT = REPO_ROOT / "data/raw/iovnbd_sync/Synchronised V abd S datasets/Uncategorised IOVNB Dataset"
 
 # Scenario group per trip-name prefix (folder names in the categorised set).
 GROUPS = {

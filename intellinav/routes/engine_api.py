@@ -116,6 +116,64 @@ def engine_run():
     return jsonify(res)
 
 
+@engine_api_bp.route("/api/engine/insight", methods=["GET"])
+def engine_insight():
+    """Run the engine over the start of a trip and return calibration + AI outputs once a second."""
+    import math
+    from idr_engine.engine import EngineConfig, IDREngine
+    from idr_engine.io.iovnbd import load_trip
+
+    trip = request.args.get("trip", "Vta17")
+    if trip not in [t for v in _splits().values() if isinstance(v, list) for t in v]:
+        abort(400, "unknown trip")
+    try:
+        span = min(1200.0, max(60.0, float(request.args.get("seconds", 600))))
+    except ValueError:
+        abort(400, "seconds must be a number")
+    try:
+        tr = load_trip(trip)
+    except (FileNotFoundError, OSError):
+        return jsonify({"error": "IO-VNBD data not found. Run scripts/fetch_iovnbd.sh first."}), 404
+    df = tr.df
+    seg = df.segment.to_numpy()
+    df = df[seg == int(np.bincount(seg).argmax())].reset_index(drop=True)
+    t = df.t.to_numpy() - df.t.iloc[0]
+    eng = IDREngine.from_model(MODELS, EngineConfig())
+    A = df[["acc_x", "acc_y", "acc_z"]].to_numpy()
+    W = df[["gyro_x", "gyro_y", "gyro_z"]].to_numpy()
+    G = df[["gnss_lat", "gnss_lon", "gnss_speed", "gnss_course_deg", "gnss_accuracy", "gnss_sats"]].to_numpy()
+    fix = df.gnss_new_fix.to_numpy() == 1
+    gs = df.gt_speed.to_numpy()
+
+    def num(x, nd=3):
+        x = float(x)
+        return None if not math.isfinite(x) else round(x, nd)
+
+    keys = ("t", "gt_speed", "ai_speed", "ai_std", "ekf_speed", "p_stationary", "p_shock", "p_handling",
+            "calib_turns", "calib_resid_deg", "calibrated", "pos_std")
+    out = {k: [] for k in keys}
+    next_t = 0.0
+    for k in range(len(t)):
+        if t[k] > span:
+            break
+        eng.push_imu(t[k], A[k], W[k])
+        if fix[k]:
+            eng.push_gnss(t[k], *G[k])
+        if t[k] >= next_t and eng.origin is not None:
+            next_t = t[k] + 1.0
+            s = eng.state()
+            ml = s["ml"]
+            row = (round(t[k], 1), num(gs[k]), num(ml["speed"]), num(ml["std"]), num(s["speed"]),
+                   num(ml["p_stationary"]), num(ml["p_shock"]), num(ml["p_handling"]),
+                   int(eng.calib.count), num(math.degrees(eng.calib.resid_ema), 2), bool(s["calibrated"]),
+                   num(s["pos_std"], 2))
+            for key, v in zip(keys, row):
+                out[key].append(v)
+    first = next((out["t"][i] for i, c in enumerate(out["calibrated"]) if c), None)
+    return jsonify({"trip": trip, "seconds": span, "calibrated_at_s": first,
+                    "min_turns": eng.calib.min_intervals, **out})
+
+
 @engine_api_bp.route("/results/<path:name>")
 def results_file(name: str):
     return send_from_directory(RESULTS, name)

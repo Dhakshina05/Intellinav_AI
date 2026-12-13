@@ -20,9 +20,18 @@ enum Source { replay, live }
 class NavController extends ChangeNotifier {
   IdrNet? _net;
   Map<String, dynamic>? _trackerW;
-  RoadGraph? graph;
+  RoadGraph? graph; // the map in use (drawn as the basemap and used by the map matcher)
+  RoadGraph? _tripGraph;
   List<TripRow> trip = [];
   String tripName = 'Vta17';
+
+  /// Offline city packs for Live mode (`assets/maps/<name>.json.gz`). The one that
+  /// contains the first GNSS fix is used; build more with
+  /// `python scripts/build_osm_graph.py --city NAME`.
+  static const cityPacks = ['city_chennai'];
+  final Map<String, RoadGraph> _packs = {};
+  String? mapName;
+  int mapVersion = 0; // bumped whenever [graph] changes so the UI redraws roads
 
   Source source = Source.replay;
   late IdrEngine engine;
@@ -40,6 +49,7 @@ class NavController extends ChangeNotifier {
   StreamSubscription? _accSub, _gyrSub, _gpsSub;
   List<double> _lastAcc = [0, 0, 9.81];
   int liveImuCount = 0;
+  bool mapLoading = false;
 
   // trails for drawing
   final List<List<double>> truthTrail = [], engineTrail = [], gnssFixes = [];
@@ -56,14 +66,25 @@ class NavController extends ChangeNotifier {
     _net = IdrNet(j(await rootBundle.loadString('assets/models/idrnet.json'))['weights']);
     _trackerW = j(await rootBundle.loadString('assets/models/speedtracker.json'))['weights'];
     final g = await rootBundle.load('assets/maps/$tripName.json.gz');
-    graph = RoadGraph.fromGzipBytes(g.buffer.asUint8List());
+    _tripGraph = RoadGraph.fromGzipBytes(g.buffer.asUint8List());
     final t = await rootBundle.load('assets/trips/$tripName.csv.gz');
     trip = parseTripCsvGz(t.buffer.asUint8List());
     reset();
   }
 
+  void _useGraph(RoadGraph? g, String? name) {
+    graph = g;
+    mapName = name;
+    mapVersion++;
+  }
+
   void reset() {
     stop();
+    if (source == Source.replay) {
+      _useGraph(_tripGraph, 'trip $tripName');
+    } else if (mapName == null || mapName!.startsWith('trip')) {
+      _useGraph(null, null); // chosen from the first live fix
+    }
     final cfg = EngineConfig()..mapMatcher = graph == null ? null : OnlineMapMatcher(graph!);
     engine = IdrEngine(model: _net, tracker: _trackerW == null ? null : SpeedTracker(_trackerW!), config: cfg);
     _row = 0;
@@ -161,7 +182,37 @@ class NavController extends ChangeNotifier {
   double get progress => trip.isEmpty ? 0 : _row / trip.length;
 
   // --------------------------------------------------------------- live
+  Future<void> _loadPacks() async {
+    for (final name in cityPacks) {
+      if (_packs.containsKey(name)) continue;
+      try {
+        final b = await rootBundle.load('assets/maps/$name.json.gz');
+        _packs[name] = await compute(_parseGraph, b.buffer.asUint8List());
+      } catch (_) {
+        // pack not bundled in this build: live mode simply runs without a map
+      }
+    }
+  }
+
+  /// Pick the offline map that contains this position (null = none bundled).
+  void _pickMapFor(double lat, double lon) {
+    for (final e in _packs.entries) {
+      if (e.value.contains(lat, lon)) {
+        if (mapName != e.key) {
+          _useGraph(e.value, e.key);
+          engine.cfg.mapMatcher = OnlineMapMatcher(e.value);
+        }
+        return;
+      }
+    }
+  }
+
   Future<void> _startLive() async {
+    mapLoading = true;
+    notifyListeners();
+    await _loadPacks();
+    mapLoading = false;
+    notifyListeners();
     var perm = await Geolocator.checkPermission();
     if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
     _wall
@@ -185,6 +236,7 @@ class NavController extends ChangeNotifier {
               locationSettings: const LocationSettings(accuracy: LocationAccuracy.bestForNavigation, distanceFilter: 0))
           .listen((p) {
         if (tunnel) return;
+        if (engine.origin == null) _pickMapFor(p.latitude, p.longitude);
         engine.pushGnss(now(), p.latitude, p.longitude,
             speed: p.speed >= 0 ? p.speed : null,
             courseDeg: p.heading >= 0 && p.speed > 1 ? p.heading : null,
@@ -200,3 +252,5 @@ class NavController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+RoadGraph _parseGraph(Uint8List bytes) => RoadGraph.fromGzipBytes(bytes);

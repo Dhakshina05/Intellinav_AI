@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
 from pathlib import Path
 import time
 
@@ -24,7 +25,11 @@ from idr_engine.geo import latlon_to_enu
 DRIVABLE = ("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary",
             "secondary_link", "tertiary", "tertiary_link", "unclassified", "residential", "living_street",
             "service", "road")
-OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+# Public Overpass mirrors, tried in order (override with IDR_OVERPASS_URL).
+OVERPASS_URLS = tuple(filter(None, (os.environ.get("IDR_OVERPASS_URL"),
+                                    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                                    "https://overpass-api.de/api/interpreter",
+                                    "https://overpass.kumi.systems/api/interpreter")))
 
 
 class RoadGraph:
@@ -106,23 +111,21 @@ def _overpass(query: str) -> dict:
             try:
                 r = requests.post(url, data={"data": query}, timeout=180,
                                   headers={"User-Agent": "idr-engine-offline-map-builder"})
-                if r.status_code == 200:
+                if r.status_code == 200 and r.text.lstrip().startswith("{"):
                     return r.json()
-                last = f"HTTP {r.status_code}"
+                last = f"HTTP {r.status_code} (server busy or not JSON)"
             except Exception as exc:  # network errors: retry, then next mirror
                 last = str(exc)
             time.sleep(2 ** attempt)
     raise RuntimeError(f"Overpass failed: {last}")
 
 
-def build_graph_from_overpass(south: float, west: float, north: float, east: float, out: Path) -> dict:
-    hw = "|".join(DRIVABLE)
-    q = f'[out:json][timeout:170];way["highway"~"^({hw})$"]({south},{west},{north},{east});out geom tags;'
-    data = _overpass(q)
+def _ways_to_graph(elements, highways: list[str]):
+    """Turn Overpass ways into (nodes, edges); shared nodes are merged by coordinate."""
     node_index: dict[tuple[float, float], int] = {}
     nodes: list[list[float]] = []
     edges: list[list[int]] = []
-    highways = list(DRIVABLE)
+    seen: set[tuple[int, int, int]] = set()
 
     def nid(lat, lon):
         key = (round(lat, 7), round(lon, 7))
@@ -131,7 +134,7 @@ def build_graph_from_overpass(south: float, west: float, north: float, east: flo
             nodes.append([key[0], key[1]])
         return node_index[key]
 
-    for el in data.get("elements", []):
+    for el in elements:
         if el.get("type") != "way" or "geometry" not in el:
             continue
         tags = el.get("tags", {})
@@ -143,17 +146,49 @@ def build_graph_from_overpass(south: float, west: float, north: float, east: flo
         if reverse:
             pts = pts[::-1]
             oneway = 1
+        wid = int(el["id"]) % 2_000_000_000
         for u, v in zip(pts[:-1], pts[1:]):
-            if u != v:
-                edges.append([u, v, oneway, int(el["id"]) % 2_000_000_000, code])
-    lat0 = 0.5 * (south + north)
-    lon0 = 0.5 * (west + east)
-    doc = {"origin": [lat0, lon0], "bbox": [south, west, north, east], "source": "OpenStreetMap (ODbL) via Overpass",
-           "nodes": nodes, "edges": edges, "highways": highways}
+            if u != v and (u, v, wid) not in seen:  # ways crossing tile borders come back twice
+                seen.add((u, v, wid))
+                edges.append([u, v, oneway, wid, code])
+    return nodes, edges
+
+
+def _write_graph(out: Path, bbox, nodes, edges, highways) -> dict:
+    south, west, north, east = bbox
+    doc = {"origin": [0.5 * (south + north), 0.5 * (west + east)], "bbox": [south, west, north, east],
+           "source": "OpenStreetMap (ODbL) via Overpass", "nodes": nodes, "edges": edges, "highways": highways}
     out.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(out, "wt") as f:
         json.dump(doc, f, separators=(",", ":"))
     return {"nodes": len(nodes), "edges": len(edges), "bytes": out.stat().st_size}
+
+
+def build_graph_from_overpass(south: float, west: float, north: float, east: float, out: Path,
+                              roads: tuple[str, ...] = DRIVABLE, tile_deg: float | None = None) -> dict:
+    """Download drivable roads in a bounding box and save the offline graph.
+
+    ``tile_deg`` splits a large area (a whole city) into tiles so each Overpass
+    query stays small; ways that cross tile borders are de-duplicated.
+    """
+    hw = "|".join(roads)
+    highways = list(DRIVABLE)
+    if tile_deg is None:
+        tiles = [(south, west, north, east)]
+    else:
+        lats = np.arange(south, north, tile_deg)
+        lons = np.arange(west, east, tile_deg)
+        tiles = [(float(a), float(b), float(min(a + tile_deg, north)), float(min(b + tile_deg, east)))
+                 for a in lats for b in lons]
+    elements: list[dict] = []
+    for i, (s, w, n, e) in enumerate(tiles):
+        q = f'[out:json][timeout:170];way["highway"~"^({hw})$"]({s},{w},{n},{e});out geom tags;'
+        elements.extend(_overpass(q).get("elements", []))
+        if len(tiles) > 1:
+            print(f"  tile {i + 1}/{len(tiles)}: {len(elements)} ways so far", flush=True)
+            time.sleep(2)  # be polite to the public Overpass servers
+    nodes, edges = _ways_to_graph(elements, highways)
+    return _write_graph(out, (south, west, north, east), nodes, edges, highways)
 
 
 def bbox_around(lats: np.ndarray, lons: np.ndarray, pad_m: float = 1500.0) -> tuple[float, float, float, float]:

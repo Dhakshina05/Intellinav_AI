@@ -31,6 +31,21 @@ class TestEngineWeb(unittest.TestCase):
         self.assertTrue(any(p[2] == 1 for p in d["engine"]))
         self.assertLess(d["drift_pct"], 100)
 
+    def test_calibration_page_renders(self):
+        r = self.client.get("/calibration-ai")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"Calibration", r.data)
+
+    def test_insight_rejects_unknown_trip(self):
+        self.assertEqual(self.client.get("/api/engine/insight?trip=etc").status_code, 400)
+
+    @unittest.skipUnless(HAVE_DATA, "IO-VNBD data not downloaded")
+    def test_insight_returns_series(self):
+        d = self.client.get("/api/engine/insight?trip=Vta17&seconds=120").get_json()
+        self.assertGreater(len(d["t"]), 60)
+        self.assertEqual(len(d["t"]), len(d["ai_speed"]))
+        self.assertTrue(all(0 <= p <= 1 for p in d["p_stationary"] if p is not None))
+
 
 if __name__ == "__main__":
     unittest.main()

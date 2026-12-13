@@ -138,6 +138,18 @@ NAV_ITEMS = [
         "summary": "Run the streaming AI dead-reckoning engine on any trip with a simulated GNSS blackout.",
     },
     {
+        "id": "calibration_ai",
+        "endpoint": "pages.calibration_ai",
+        "path": "/calibration-ai",
+        "title": "Calibration & AI Fusion",
+        "short_title": "Calibration & AI",
+        "icon": "bi-sliders",
+        "phase": 9,
+        "status": "Active (v2 engine)",
+        "is_ready": True,
+        "summary": "Watch the engine learn the phone mounting and see what the AI models output, second by second.",
+    },
+    {
         "id": "benchmark",
         "endpoint": "pages.benchmark",
         "path": "/benchmark",
@@ -328,6 +340,13 @@ def about():
 def edge_engine():
     """AI edge engine: run idr_engine live on a trip."""
     return render_template("pages/edge_engine.html", active_page="edge_engine", page_meta=_get_nav_item("edge_engine"))
+
+
+@pages_bp.route("/calibration-ai")
+def calibration_ai():
+    """Online calibration and AI model outputs on a real trip."""
+    return render_template("pages/calibration_ai.html", active_page="calibration_ai",
+                           page_meta=_get_nav_item("calibration_ai"))
 
 
 @pages_bp.route("/benchmark")

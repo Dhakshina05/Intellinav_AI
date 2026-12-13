@@ -40,6 +40,37 @@ class RoadGraph {
 
   RoadGraph reorigin(List<double> o) => RoadGraph(o, nodesLL, edges, cell: cell);
 
+  /// [south, west, north, east] of the nodes.
+  late final List<double> bbox = () {
+    var s = 90.0, w = 180.0, n = -90.0, e = -180.0;
+    for (final p in nodesLL) {
+      s = math.min(s, p[0]); n = math.max(n, p[0]);
+      w = math.min(w, p[1]); e = math.max(e, p[1]);
+    }
+    return [s, w, n, e];
+  }();
+
+  bool contains(double lat, double lon) => lat >= bbox[0] && lat <= bbox[2] && lon >= bbox[1] && lon <= bbox[3];
+
+  /// Road polylines for drawing: consecutive edges of the same OSM way are chained,
+  /// so a city draws ~10x fewer polylines than it has edges.
+  List<List<List<double>>> wayPolylines() {
+    final out = <List<List<double>>>[];
+    List<List<double>>? cur;
+    int? curWay, curEnd;
+    for (final e in edges) {
+      if (cur != null && e[3] == curWay && e[0] == curEnd) {
+        cur.add(nodesLL[e[1]]);
+      } else {
+        cur = [nodesLL[e[0]], nodesLL[e[1]]];
+        out.add(cur);
+      }
+      curWay = e[3];
+      curEnd = e[1];
+    }
+    return out;
+  }
+
   final List<double> origin;
   final List<List<double>> nodesLL;
   final List<List<int>> edges;
