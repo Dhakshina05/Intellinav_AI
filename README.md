@@ -2,8 +2,53 @@
 
 **IntelliNav AI** is a final-year engineering web application built with **Python Flask** and **Bootstrap 5**. It is designed to estimate vehicle movement during GPS/GNSS outages using smartphone IMU sensor data (accelerometer and gyroscope) and fuse GNSS + inertial estimates upon signal recovery.
 
-> **Current Build Status:** **All 8 Phases Complete** (Flask backend, 10-page UI, IO-VNBD loader, IMU denoising & alignment, trip-split ML speed prediction, inertial dead reckoning, 5-state EKF GNSS/INS fusion, OpenStreetMap Viterbi map matching with Leaflet, and ground-truth performance benchmarking).  
+> **Current Build Status:** v2 edge engine, Android app and benchmark added (see below). Original v1 pipeline: **All 8 Phases Complete** (Flask backend, 10-page UI, IO-VNBD loader, IMU denoising & alignment, trip-split ML speed prediction, inertial dead reckoning, 5-state EKF GNSS/INS fusion, OpenStreetMap Viterbi map matching with Leaflet, and ground-truth performance benchmarking).  
 > No synthetic predictions, unmeasured accuracy numbers, or assumed IO-VNBD column names are included.
+
+---
+
+## v2: AI dead-reckoning edge engine, Android app and benchmark
+
+This branch completes the SIH problem statement end to end:
+
+| SIH deliverable | Where |
+|---|---|
+| Edge-deployable engine for any IMU (phone, external, 200 Hz FOG) | `idr_engine/`, `idr` CLI, `configs/sensors/*.yaml`, `Dockerfile` |
+| Mobile app (any phone, any mounting) | `mobile/` (Flutter, Android), Dart port of the engine |
+| Automatic phone-to-vehicle alignment | online GNSS-aided calibration (`idr_engine/align.py`) |
+| AI-based GNSS+INS fusion | IDRNet (speed + uncertainty, stationary, pothole, phone handling) + AI outage speed tracker feeding an EKF with ZUPT/ZARU/NHC |
+| Seamless GNSS-deficit handling | `fusion/deficit.py`: GNSS_AIDED → DEAD_RECKONING → RECOVERY in the same filter step, display blending |
+| Offline map matching inside the filter | `mapmatch/` (offline OSM graph, topology-aware constraint) |
+| Position plots, metrics, model cards | `results/` (`idr bench`), website **Benchmark** page |
+
+### Results (held-out test trips, 523 outages per setup, VBOX ground truth)
+
+Median drift as % of distance travelled during the GNSS outage (target: under 10 %):
+
+| Setup | 50 m | 1 km | 30 s | 60 s | 120 s |
+|---|---|---|---|---|---|
+| Baseline: gyro + last GNSS speed (phone) | 18.8 | 34.8 | 30.3 | 29.4 | 39.8 |
+| **Phone: full engine (AI + map)** | 17.0 | 14.1 | 13.7 | 11.6 | 17.5 |
+| **Vehicle-grade IMU: full engine + map** | 13.0 | **9.9** | **9.3** | **6.1** | 10.5 |
+
+Honest reading: the engine halves the phone drift, and with a vehicle-grade IMU the median meets the 10 % target for 1 km and 30 to 60 s outages, though not in every single outage (50 to 58 % of those outages are individually under 10 %). The phone IMU in IO-VNBD does not reach the target. Its GNSS is logged only every ~10 s, which limits calibration, and the 50 m / under-5 m target is not met by either sensor. Full tables: `results/summary.csv`, `results/per_trip.csv`, `results/MODEL_CARDS.md`.
+
+Engine cost on an Apple M1 (Python, one core): 45 µs per sample at 200 Hz, 110× real time. The Dart engine reproduces the Python engine to 2 µm on a real trip (`mobile/test`).
+
+### Quick start (macOS / Linux; Windows: use `.venv\Scripts\python`)
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e .
+bash scripts/fetch_iovnbd.sh                                   # IO-VNBD Synchronised V+S set (~200 MB)
+.venv/bin/python -m pytest -q                                  # unit, web, parity and regression tests
+.venv/bin/idr bench --split test                               # regenerate results/
+.venv/bin/idr run --imu my_log.csv --sensor-config configs/sensors/fog_200hz.yaml --outage 120:180 --out track.csv
+.venv/bin/idr throughput --rates 10 100 200
+```
+
+Mobile app: `cd mobile && flutter test && flutter build apk --release` (needs JDK 17). The app's **Replay** mode plays an IO-VNBD trip with a **Simulate tunnel** button; **Live** mode uses the phone's accelerometer, gyroscope and GNSS.
+
+Retraining: `idr train all`, then `python scripts/export_mobile_assets.py` to copy the models into the app and refresh its golden vectors.
 
 ---
 
