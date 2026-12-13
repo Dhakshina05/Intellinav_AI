@@ -23,15 +23,20 @@ import json
 from pathlib import Path
 
 import numpy as np
-import torch
-from torch import nn
+try:                      # torch is only needed for training/export; the edge runtime is numpy-only
+    import torch
+    from torch import nn
+    _Module = nn.Module
+except ImportError:       # pragma: no cover
+    torch = nn = None
+    _Module = object
 
 from idr_engine.ml.features import N_CH
 
 WINDOW = 100          # samples (10 s at 10 Hz)
 
 
-class IDRNet(nn.Module):
+class IDRNet(_Module):
     def __init__(self, hidden: int = 48, conv: int = 32):
         super().__init__()
         self.conv1 = nn.Conv1d(N_CH, conv, kernel_size=5, padding=0)

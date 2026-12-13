@@ -1,0 +1,14 @@
+# IO-VNBD S-dataset phone logger (after idr_engine.io.iovnbd standardisation), 10 Hz
+name: iovnbd_phone
+frame: unknown            # phone in any orientation: engine calibrates the yaw axis online
+time: {column: t, unit: s}
+acc:  {columns: [acc_x, acc_y, acc_z], unit: m/s2}
+gyro: {columns: [gyro_x, gyro_y, gyro_z], unit: rad/s}
+gnss:
+  new_fix_column: gnss_new_fix
+  lat: gnss_lat
+  lon: gnss_lon
+  speed: {column: gnss_speed, unit: m/s}
+  course_deg: gnss_course_deg
+  accuracy_m: gnss_accuracy
+  satellites: gnss_sats

@@ -67,6 +67,10 @@ class IDREngine:
         self._acc_lp: np.ndarray | None = None
         self._display_off = (0.0, 0.0)
         self.last_omega = 0.0
+        self._acc_sum = np.zeros(3)
+        self._gyr_sum = np.zeros(3)
+        self._n_sum = 0
+        self._next_tick: float | None = None
 
     @classmethod
     def from_model(cls, model_dir: str | Path | None, config: EngineConfig | None = None) -> "IDREngine":
@@ -82,12 +86,49 @@ class IDREngine:
 
     # ------------------------------------------------------------------ IMU
     def push_imu(self, t: float, acc, gyro) -> None:
-        acc = np.asarray(acc, float)
-        gyro = np.asarray(gyro, float)
+        """Feed one raw IMU sample (phone or any IMU in an unknown frame), at any rate.
+
+        The filter predicts at the sensor rate; the AI features and network run on a
+        10 Hz stream (samples averaged over each 0.1 s, which also anti-aliases
+        100-200 Hz input) exactly as during training.
+        """
+        acc = np.nan_to_num(np.asarray(acc, float))
+        gyro = np.nan_to_num(np.asarray(gyro, float))
         dt = 0.0 if self.t is None else max(0.0, t - self.t)
         self.t = t
         self.calib.push_imu(gyro, dt)
 
+        omega = self.calib.yaw_rate(gyro)
+        calibrated = np.isfinite(omega)
+        if not calibrated:
+            omega = 0.0
+        self.last_omega = omega
+
+        if self.ekf.initialised:
+            trusted = self.calib.ready
+            if not trusted:
+                # Yaw calibration missing or still poor: the bias state must not absorb
+                # calibration errors, and heading leans more on GNSS course.
+                self.ekf.freeze_gyro_bias()
+            self.ekf.predict(omega, 0.0, dt, q_scale=1.0,
+                             heading_q_scale=1.0 if trusted else (9.0 if calibrated else 100.0))
+
+        # ---- 10 Hz tick: average the samples since the last tick
+        self._acc_sum = acc if self._n_sum == 0 else self._acc_sum + acc
+        self._gyr_sum = gyro if self._n_sum == 0 else self._gyr_sum + gyro
+        self._n_sum += 1
+        if self._next_tick is not None and t < self._next_tick - 0.5 * self.cfg.feature_dt:
+            if self.ekf.initialised:
+                self._display_off = self.deficit.display_offset(dt)
+            return
+        acc_t = self._acc_sum / self._n_sum
+        gyr_t = self._gyr_sum / self._n_sum
+        self._n_sum = 0
+        nt = (self._next_tick or t) + self.cfg.feature_dt
+        self._next_tick = nt if nt > t else t + self.cfg.feature_dt   # tolerate jitter, resync after gaps
+        self._tick(t, acc_t, gyr_t, omega, calibrated, dt)
+
+    def _tick(self, t: float, acc: np.ndarray, gyro: np.ndarray, omega: float, calibrated: bool, dt: float) -> None:
         # Network features + inference (10 Hz feature stream, 2 Hz inference).
         self.buf.append(self.features.push(acc, gyro))
         self.n_feat += 1
@@ -101,29 +142,15 @@ class IDREngine:
                 "p_handling": float(1 / (1 + math.exp(-y[4]))),
             }
 
-        # Yaw rate from the online calibration (0 until it is ready).
-        omega = self.calib.yaw_rate(gyro)
-        calibrated = np.isfinite(omega)
-        if not calibrated:
-            omega = 0.0
-        self.last_omega = omega
-
         # High-passed acceleration for the lateral-axis (NHC) calibration.
         if self._acc_lp is None:
             self._acc_lp = acc.copy()
-        self._acc_lp += 0.06 * (np.nan_to_num(acc) - self._acc_lp)
-        acc_hp = np.nan_to_num(acc) - self._acc_lp
+        self._acc_lp += 0.06 * (acc - self._acc_lp)
+        acc_hp = acc - self._acc_lp
 
         if not self.ekf.initialised:
             return
         mode = self.deficit.step(t)
-        trusted = self.calib.ready
-        if not trusted:
-            # Yaw calibration missing or still poor: the bias state must not absorb
-            # calibration errors, and heading leans more on GNSS course.
-            self.ekf.freeze_gyro_bias()
-        self.ekf.predict(omega, 0.0, dt, q_scale=1.0,
-                         heading_q_scale=1.0 if trusted else (9.0 if calibrated else 100.0))
 
         # AI outage speed tracker: one step per second.
         tracker_step = (self.tracker is not None and self.cfg.use_tracker and len(self.buf) >= BLOCK
@@ -212,7 +239,10 @@ class IDREngine:
         before = self.ekf.x[:2].copy()
         acc_std = accuracy_m if accuracy_m is not None and np.isfinite(accuracy_m) else 8.0
         # Recovering from an outage: the filter may be far off, so do not gate the first fixes.
-        accepted = quality and self.ekf.update_position(e, n, acc_std, gate=prev_mode == NavMode.GNSS_AIDED)
+        # Gate only when our own prediction is trustworthy (aided AND calibrated); with an
+        # uncalibrated gyro a 100 m disagreement after 10 s is our error, not a GNSS outlier.
+        gate = prev_mode == NavMode.GNSS_AIDED and self.calib.ready
+        accepted = quality and self.ekf.update_position(e, n, acc_std, gate=gate)
         if quality:
             # course/speed calibration does not depend on the filter state
             self.calib.push_fix(t, course_enu, spd)
@@ -224,8 +254,9 @@ class IDREngine:
             if np.isfinite(course_enu) and np.isfinite(spd):
                 self.ekf.update_gnss_course(course_enu, spd)
         self.deficit.on_fix(t, accepted)
-        if accepted and prev_mode != NavMode.GNSS_AIDED:
-            jump = self.ekf.x[:2] - before
+        jump = self.ekf.x[:2] - before
+        if accepted and (prev_mode != NavMode.GNSS_AIDED or float(np.hypot(*jump)) > 5.0):
+            # hide the correction from the display: the icon glides instead of jumping
             self.deficit.start_blend(float(jump[0]), float(jump[1]))
         return accepted
 

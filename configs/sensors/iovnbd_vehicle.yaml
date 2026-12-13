@@ -1,0 +1,16 @@
+# IO-VNBD V-dataset vehicle IMU (VBOX), already in the vehicle frame
+name: iovnbd_vehicle
+frame: vehicle
+time: {column: t, unit: s}
+vehicle:
+  a_fwd: {column: veh_ax, unit: m/s2}
+  a_lat: {column: veh_ay, unit: m/s2}
+  yaw_rate: {column: veh_yaw_rate, unit: rad/s}
+gnss:
+  new_fix_column: gnss_new_fix
+  lat: gnss_lat
+  lon: gnss_lon
+  speed: {column: gnss_speed, unit: m/s}
+  course_deg: gnss_course_deg
+  accuracy_m: gnss_accuracy
+  satellites: gnss_sats

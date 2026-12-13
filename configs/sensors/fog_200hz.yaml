@@ -1,0 +1,17 @@
+# Template for a tactical / FOG IMU logging at 200 Hz in its own body frame.
+# Map your log's column names and units here; axis order and signs are free
+# because the engine calibrates the phone/IMU-to-vehicle rotation online.
+name: fog_200hz
+frame: unknown
+time: {column: time_us, unit: us}
+acc:  {columns: [ax, ay, az], unit: g, sign: [1, 1, 1]}
+gyro: {columns: [gx, gy, gz], unit: deg/s, sign: [1, 1, 1]}
+gnss:
+  file: null              # or a separate GNSS CSV with its own time column
+  new_fix_column: null    # null = a fix is any row where lat/lon changed
+  lat: lat
+  lon: lon
+  speed: {column: speed_kmh, unit: km/h}
+  course_deg: course
+  accuracy_m: hacc
+  satellites: nsat

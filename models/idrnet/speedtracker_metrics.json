@@ -1,0 +1,63 @@
+{
+  "val": {
+    "10s": {
+      "rmse_ms": 3.3188939094543457,
+      "hold_rmse_ms": 4.081450462341309,
+      "dist_err_pct_median": 11.90226936340332,
+      "hold_dist_err_pct_median": 12.20561695098877,
+      "coverage_1sigma": 0.6765676567656765
+    },
+    "30s": {
+      "rmse_ms": 3.850710391998291,
+      "hold_rmse_ms": 6.016793727874756,
+      "dist_err_pct_median": 12.603683471679688,
+      "hold_dist_err_pct_median": 18.832374572753906,
+      "coverage_1sigma": 0.6798679867986799
+    },
+    "60s": {
+      "rmse_ms": 3.957313060760498,
+      "hold_rmse_ms": 6.43376350402832,
+      "dist_err_pct_median": 12.407827377319336,
+      "hold_dist_err_pct_median": 22.72598648071289,
+      "coverage_1sigma": 0.6749174917491749
+    },
+    "120s": {
+      "rmse_ms": 4.6397905349731445,
+      "hold_rmse_ms": 7.466133117675781,
+      "dist_err_pct_median": 12.612466812133789,
+      "hold_dist_err_pct_median": 28.05292320251465,
+      "coverage_1sigma": 0.6089108910891089
+    }
+  },
+  "test": {
+    "10s": {
+      "rmse_ms": 2.6010260581970215,
+      "hold_rmse_ms": 3.77669620513916,
+      "dist_err_pct_median": 10.76777172088623,
+      "hold_dist_err_pct_median": 11.725733757019043,
+      "coverage_1sigma": 0.7584179583110636
+    },
+    "30s": {
+      "rmse_ms": 3.2944982051849365,
+      "hold_rmse_ms": 5.562878608703613,
+      "dist_err_pct_median": 11.908275604248047,
+      "hold_dist_err_pct_median": 19.71056365966797,
+      "coverage_1sigma": 0.7252805986103688
+    },
+    "60s": {
+      "rmse_ms": 3.4886722564697266,
+      "hold_rmse_ms": 6.069814682006836,
+      "dist_err_pct_median": 12.756919860839844,
+      "hold_dist_err_pct_median": 23.88791847229004,
+      "coverage_1sigma": 0.721004810261892
+    },
+    "120s": {
+      "rmse_ms": 3.79573392868042,
+      "hold_rmse_ms": 6.795353412628174,
+      "dist_err_pct_median": 12.511653900146484,
+      "hold_dist_err_pct_median": 27.37050437927246,
+      "coverage_1sigma": 0.6937466595403528
+    }
+  },
+  "params": 16770
+}

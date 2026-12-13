@@ -23,8 +23,13 @@ import math
 from pathlib import Path
 
 import numpy as np
-import torch
-from torch import nn
+try:                      # torch is only needed for training/export; the edge runtime is numpy-only
+    import torch
+    from torch import nn
+    _Module = nn.Module
+except ImportError:       # pragma: no cover
+    torch = nn = None
+    _Module = object
 
 from idr_engine.ml.features import N_CH
 
@@ -48,7 +53,7 @@ def block_from_window(window: np.ndarray) -> np.ndarray:
     return block_features(np.asarray(window[-BLOCK:], np.float32))[0]
 
 
-class SpeedTracker(nn.Module):
+class SpeedTracker(_Module):
     def __init__(self, hidden: int = 64):
         super().__init__()
         self.hidden = hidden
