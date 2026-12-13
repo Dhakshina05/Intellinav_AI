@@ -258,7 +258,7 @@ IOVNBD_PRESETS: dict[str, dict[str, Any]] = {
     "iovnbd_smartphone_xyz": {
         "label": "IO-VNBD Smartphone S-Dataset (Gyro X/Y/Z)",
         "default_time_unit": "ms",
-        "default_speed_unit": "kmh",
+        "default_speed_unit": "ms",  # header says Kmh but values are m/s (verified vs VBOX)
         "mapping": {
             "timestamp": "TIME SINCE START (ms)",
             "acc_x": "ACCELEROMETER X (m/s²)",
@@ -288,7 +288,7 @@ IOVNBD_PRESETS: dict[str, dict[str, Any]] = {
     "iovnbd_smartphone_ypr": {
         "label": "IO-VNBD Smartphone S-Dataset (Categorised Yaw/Pitch/Roll)",
         "default_time_unit": "ms",
-        "default_speed_unit": "kmh",
+        "default_speed_unit": "ms",  # header says Kmh but values are m/s (verified vs VBOX)
         "mapping": {
             "timestamp": "TIME SINCE START (ms)",
             "acc_x": "ACCELEROMETER X (m/s²)",
@@ -742,12 +742,18 @@ def repair_and_normalize_timestamps(
                 last_reset_pos = i
         i += 1
 
-    # Sort any remaining out-of-order rows ascending BEFORE setting t=0 origin
+    # Remaining backwards jumps are not repairable resets. Sorting would interleave
+    # two different parts of the drive (this scrambled IO-VNBD S-S3b), so keep the
+    # longest continuous forward-running segment instead and report what was dropped.
     out_of_order_count = int(np.sum(np.diff(t_abs) < 0))
-    sort_idx = np.argsort(t_abs, kind="mergesort")
-    if not np.all(sort_idx == np.arange(len(t_abs))):
-        df_clean = df_clean.iloc[sort_idx].reset_index(drop=True)
-        t_abs = t_abs[sort_idx]
+    if out_of_order_count > 0:
+        breaks = np.where(np.diff(t_abs) < 0)[0] + 1
+        starts = np.concatenate(([0], breaks))
+        ends = np.concatenate((breaks, [len(t_abs)]))
+        longest = int(np.argmax(ends - starts))
+        s0, s1 = int(starts[longest]), int(ends[longest])
+        df_clean = df_clean.iloc[s0:s1].reset_index(drop=True)
+        t_abs = t_abs[s0:s1]
 
     # Deduplicate identical/non-advancing timestamps, keeping the first occurrence
     keep_mask = np.concatenate(([True], np.diff(t_abs) > 0))

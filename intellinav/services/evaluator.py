@@ -335,11 +335,11 @@ def compute_performance_report(
         },
         "imu_preprocessing": (
             {
-                "filter_method": imu_meta.get("filter_method"),
+                "filter_method": (imu_meta.get("filter_options") or {}).get("method"),
                 "sampling_rate_hz": imu_meta.get("sampling_rate_hz"),
-                "acc_noise_rms_ms2": imu_meta.get("acc_noise_rms_ms2"),
-                "gyro_noise_rms_rads": imu_meta.get("gyro_noise_rms_rads"),
-                "gravity_alignment_mode": imu_meta.get("gravity_alignment_mode"),
+                "acc_noise_rms_ms2": (imu_meta.get("noise_diagnostics") or {}).get("acc_vibration_noise_rms"),
+                "gyro_noise_rms_rads": (imu_meta.get("noise_diagnostics") or {}).get("gyro_noise_rms"),
+                "gravity_alignment_mode": (imu_meta.get("orientation_alignment") or {}).get("gravity_mode"),
             }
             if imu_meta
             else None
