@@ -43,6 +43,7 @@ class GnssDeficitHandler:
     blend_offset_e: float = 0.0
     blend_offset_n: float = 0.0
     transitions: int = 0
+    fix_interval: float | None = None    # learnt from the receiver (1 s on most phones, 10 s in IO-VNBD)
 
     def fix_quality_ok(self, accuracy_m: float | None, satellites: float | None) -> bool:
         if accuracy_m is not None and accuracy_m == accuracy_m and accuracy_m > self.params.max_accuracy_m:
@@ -54,6 +55,10 @@ class GnssDeficitHandler:
     def on_fix(self, t: float, accepted: bool) -> None:
         """Report a GNSS fix (accepted = passed quality checks and innovation gate)."""
         if accepted:
+            if self.last_good_fix_t is not None:
+                gap = t - self.last_good_fix_t
+                if 0.05 < gap < 30.0:
+                    self.fix_interval = gap if self.fix_interval is None else 0.9 * self.fix_interval + 0.1 * gap
             self.last_good_fix_t = t
             self.good_streak += 1
         else:
@@ -62,9 +67,10 @@ class GnssDeficitHandler:
     def step(self, t: float) -> NavMode:
         """Evaluate the mode at time t. Call once per IMU sample."""
         p = self.params
+        interval = max(p.expected_fix_interval, self.fix_interval or 0.0)
         stale = (
             self.last_good_fix_t is None
-            or (t - self.last_good_fix_t) > p.stale_factor * p.expected_fix_interval
+            or (t - self.last_good_fix_t) > p.stale_factor * interval
         )
         prev = self.mode
         if self.mode == NavMode.GNSS_AIDED and stale:

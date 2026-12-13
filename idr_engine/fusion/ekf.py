@@ -46,7 +46,7 @@ CHI2_2 = 13.82
 class EKFParams:
     """Process and measurement noise. Units are SI; values tuned on IO-VNBD train trips."""
 
-    gyro_noise: float = 0.01          # rad/s/sqrt(Hz) white noise on yaw rate
+    gyro_noise: float = 0.03          # rad/s/sqrt(Hz): phone gyro + online-calibration error
     accel_noise: float = 0.35         # m/s^2/sqrt(Hz) on forward acceleration
     gyro_bias_rw: float = 2.0e-4      # rad/s/sqrt(s)
     accel_bias_rw: float = 5.0e-3     # m/s^2/sqrt(s)
@@ -58,6 +58,8 @@ class EKFParams:
     zaru_std: float = 0.003           # rad/s
     nhc_std: float = 0.6              # m/s^2 lateral-acceleration residual
     gate: bool = True
+    max_gyro_bias: float = 0.05       # rad/s, residual after calibration (physical limit)
+    max_consecutive_rejects: int = 2  # a trusted sensor (GNSS) that keeps disagreeing means *we* drifted
     init_heading_std_deg: float = 20.0
     init_speed_std: float = 2.0
     init_gyro_bias_std: float = 0.01
@@ -71,6 +73,7 @@ class EKF:
     P: np.ndarray = field(default_factory=lambda: np.eye(N_STATES))
     initialised: bool = False
     rejected: int = 0
+    consecutive_rejects: dict = field(default_factory=dict)
 
     # ------------------------------------------------------------------ init
     def initialise(self, east: float, north: float, heading: float, speed: float,
@@ -87,7 +90,15 @@ class EKF:
         self.initialised = True
 
     # --------------------------------------------------------------- predict
-    def predict(self, omega: float, a_fwd: float, dt: float, q_scale: float = 1.0) -> None:
+    def freeze_gyro_bias(self) -> None:
+        """Hold b_g at 0 with no uncertainty (used until the yaw axis is calibrated)."""
+        self.x[IBG] = 0.0
+        self.P[IBG, :] = 0.0
+        self.P[:, IBG] = 0.0
+        self.P[IBG, IBG] = 1e-8
+
+    def predict(self, omega: float, a_fwd: float, dt: float, q_scale: float = 1.0,
+                heading_q_scale: float = 1.0) -> None:
         if dt <= 0.0:
             return
         p = self.params
@@ -119,7 +130,7 @@ class EKF:
         Q = np.diag([
             (p.pos_noise ** 2) * dt,
             (p.pos_noise ** 2) * dt,
-            (p.gyro_noise ** 2) * dt,
+            (p.gyro_noise ** 2) * dt * heading_q_scale,
             (p.accel_noise ** 2) * dt * q_scale,
             (p.gyro_bias_rw ** 2) * dt,
             (p.accel_bias_rw ** 2) * dt,
@@ -128,7 +139,8 @@ class EKF:
         self.P = 0.5 * (self.P + self.P.T)
 
     # --------------------------------------------------------------- updates
-    def _update(self, y: np.ndarray, H: np.ndarray, R: np.ndarray, chi2: float) -> bool:
+    def _update(self, y: np.ndarray, H: np.ndarray, R: np.ndarray, chi2: float, key: str = "",
+                only: tuple[int, ...] | None = None) -> bool:
         S = H @ self.P @ H.T + R
         try:
             S_inv = np.linalg.inv(S)
@@ -136,15 +148,32 @@ class EKF:
             return False
         if self.params.gate and chi2 > 0:
             d2 = float(y @ S_inv @ y)
-            if d2 > chi2:
+            n_rej = self.consecutive_rejects.get(key, 0)
+            if d2 > chi2 and (not key or n_rej < self.params.max_consecutive_rejects):
                 self.rejected += 1
+                self.consecutive_rejects[key] = n_rej + 1
                 return False
+            if d2 > chi2:
+                # Diverged: the trusted sensor has disagreed repeatedly. Re-open the
+                # covariance along the measured states so this update fully re-anchors
+                # the filter instead of nudging it (filter reset / re-initialisation).
+                self.P = self.P + H.T @ np.diag(y ** 2) @ H
+                self.resets = getattr(self, "resets", 0) + 1
+                S = H @ self.P @ H.T + R
+                S_inv = np.linalg.inv(S)
+        if key:
+            self.consecutive_rejects[key] = 0
         K = self.P @ H.T @ S_inv
+        if only is not None:          # constraint allowed to correct only some states
+            mask = np.zeros(N_STATES)
+            mask[list(only)] = 1.0
+            K = K * mask[:, None]
         self.x = self.x + K @ y
         self.x[IPSI] = float(wrap_pi(self.x[IPSI]))
         self.x[IV] = max(0.0, self.x[IV])
+        self.x[IBG] = float(np.clip(self.x[IBG], -self.params.max_gyro_bias, self.params.max_gyro_bias))
         I_KH = np.eye(N_STATES) - K @ H
-        self.P = I_KH @ self.P @ I_KH.T + K @ R @ K.T   # Joseph form
+        self.P = I_KH @ self.P @ I_KH.T + K @ R @ K.T   # Joseph form (valid for any gain)
         self.P = 0.5 * (self.P + self.P.T)
         return True
 
@@ -154,26 +183,26 @@ class EKF:
         H[0, IE] = 1.0
         H[1, IN] = 1.0
         y = np.array([east - self.x[IE], north - self.x[IN]])
-        return self._update(y, H, np.eye(2) * std ** 2, CHI2_2 if gate else 0.0)
+        return self._update(y, H, np.eye(2) * std ** 2, CHI2_2 if gate else 0.0, key="gnss_pos")
 
-    def update_speed(self, speed: float, std: float, gate: bool = True) -> bool:
+    def update_speed(self, speed: float, std: float, gate: bool = True, key: str = "") -> bool:
         H = np.zeros((1, N_STATES))
         H[0, IV] = 1.0
         y = np.array([speed - self.x[IV]])
-        return self._update(y, H, np.array([[std ** 2]]), CHI2_1 if gate else 0.0)
+        return self._update(y, H, np.array([[std ** 2]]), CHI2_1 if gate else 0.0, key=key)
 
-    def update_heading(self, heading: float, std: float, gate: bool = True) -> bool:
+    def update_heading(self, heading: float, std: float, gate: bool = True, key: str = "") -> bool:
         H = np.zeros((1, N_STATES))
         H[0, IPSI] = 1.0
         y = np.array([float(wrap_pi(heading - self.x[IPSI]))])
-        return self._update(y, H, np.array([[std ** 2]]), CHI2_1 if gate else 0.0)
+        return self._update(y, H, np.array([[std ** 2]]), CHI2_1 if gate else 0.0, key=key)
 
     def update_gnss_course(self, course_enu: float, speed: float) -> bool:
         """GNSS course is only meaningful while moving; its noise shrinks with speed."""
         if speed < 3.0:
             return False
         std = math.radians(self.params.gnss_course_std_deg) * 10.0 / max(speed, 3.0)
-        return self.update_heading(course_enu, std)
+        return self.update_heading(course_enu, std, key="gnss_course")
 
     def update_zupt(self) -> bool:
         return self.update_speed(0.0, self.params.zupt_std, gate=False)

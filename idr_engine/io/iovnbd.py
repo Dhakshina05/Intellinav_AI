@@ -203,6 +203,39 @@ def load_trip(name: str, root: Path | str = DEFAULT_ROOT) -> Trip:
     n = min(len(phone), len(veh))
     df = pd.concat([veh.iloc[:n].reset_index(drop=True), phone.iloc[:n].reset_index(drop=True)], axis=1)
 
+    # The phone logger's own clock sometimes jumps (S3b, Y1, M, ...). Each piece
+    # between jumps can be offset differently from the vehicle, so re-align every
+    # piece on its own and keep the pieces as separate segments.
+    phone_cols = list(phone.columns)
+    pt = df["phone_t"].to_numpy()
+    dp = np.diff(pt)
+    pbreaks = list(np.where(~((dp > 0) & (dp <= 0.5)))[0] + 1)
+    if pbreaks:
+        edges = [0, *pbreaks, len(df)]
+        pieces = []
+        for pid, (a, b) in enumerate(zip(edges[:-1], edges[1:])):
+            if b - a < 300:                      # < 30 s: too short to align, drop
+                continue
+            sub = df.iloc[a:b].reset_index(drop=True)
+            L, res = estimate_lag(_phone_speed_at_fixes(sub[phone_cols]), sub["gt_speed"].to_numpy(), max_lag=600)
+            if not np.isfinite(res) or res > 2.0:
+                notes.append(f"piece {pid} (rows {a}-{b}) dropped: phone/VBOX do not align")
+                continue
+            v_part = sub.drop(columns=phone_cols)
+            p_part = sub[phone_cols]
+            if L >= 0:
+                p_part = p_part.iloc[L:].reset_index(drop=True)
+            else:
+                v_part = v_part.iloc[-L:].reset_index(drop=True)
+            m = min(len(v_part), len(p_part))
+            piece = pd.concat([v_part.iloc[:m].reset_index(drop=True), p_part.iloc[:m].reset_index(drop=True)], axis=1)
+            piece["phone_piece"] = pid
+            pieces.append(piece)
+        notes.append(f"phone clock jumps at rows {pbreaks[:5]}: {len(pieces)} pieces re-aligned separately")
+        df = pd.concat(pieces, ignore_index=True)
+    else:
+        df["phone_piece"] = 0
+
     # Master clock = VBOX time since start of day; make it start at 0.
     t = df["t"].to_numpy()
     bad_t = ~np.isfinite(t)
@@ -214,7 +247,8 @@ def load_trip(name: str, root: Path | str = DEFAULT_ROOT) -> Trip:
 
     # Split points where the clock jumps or resets (never re-sort rows).
     dt = np.diff(df["t"].to_numpy())
-    breaks = np.where((dt <= 0) | (dt > 0.5))[0] + 1
+    piece = df["phone_piece"].to_numpy()
+    breaks = np.where((dt <= 0) | (dt > 0.5) | (np.diff(piece) != 0))[0] + 1
     seg = np.zeros(len(df), dtype=int)
     for b in breaks:
         seg[b:] += 1

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "idr-engine"
+version = "1.0.0"
+description = "IntelliNav AI edge engine: AI dead reckoning with GNSS+INS fusion and offline map matching"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "pandas>=2.0"]
+
+[project.optional-dependencies]
+train = ["torch>=2.2", "onnx>=1.15", "matplotlib>=3.8"]
+onnx = ["onnxruntime>=1.17"]
+web = ["Flask==3.1.2", "Werkzeug==3.1.3", "Jinja2==3.1.6", "scikit-learn>=1.5.0", "joblib>=1.4.0", "requests==2.32.5"]
+
+[project.scripts]
+idr = "idr_engine.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["idr_engine*"]
+
+[tool.setuptools.package-data]
+idr_engine = ["eval/splits.json"]
