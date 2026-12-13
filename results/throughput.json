@@ -1,0 +1,20 @@
+{
+  "10": {
+    "samples": 600,
+    "wall_s": 0.228,
+    "realtime_factor": 263.0,
+    "us_per_sample": 380.3
+  },
+  "100": {
+    "samples": 6000,
+    "wall_s": 0.39,
+    "realtime_factor": 153.9,
+    "us_per_sample": 65.0
+  },
+  "200": {
+    "samples": 12000,
+    "wall_s": 0.542,
+    "realtime_factor": 110.7,
+    "us_per_sample": 45.2
+  }
+}

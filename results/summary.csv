@@ -1,0 +1,41 @@
+setting,kind,budget,n,mean_distance_m,drift_m_median,drift_m_p90,drift_pct_median,drift_pct_mean,drift_pct_p90,pass_rate_10pct,end_error_m_median,scale_err_pct_median,abs_scale_err_pct_median,angle_err_deg_median,config,label
+50 m,distance,50.0,105,50.675,9.948,45.308,19.837,37.922,90.448,0.352,45.302,0.798,12.683,3.446,gyro_only_const_speed,Baseline: gyro + last GNSS speed
+1000 m,distance,1000.0,103,1000.71,359.588,880.773,35.949,43.461,88.022,0.078,440.256,3.593,34.339,10.878,gyro_only_const_speed,Baseline: gyro + last GNSS speed
+30 s,time,30.0,105,354.448,84.018,231.914,29.822,38.791,79.647,0.143,202.008,3.522,19.312,5.839,gyro_only_const_speed,Baseline: gyro + last GNSS speed
+60 s,time,60.0,105,731.605,197.768,459.436,29.884,40.834,91.221,0.105,368.991,6.019,28.138,8.26,gyro_only_const_speed,Baseline: gyro + last GNSS speed
+120 s,time,120.0,105,1311.596,507.778,1256.965,40.007,49.482,89.42,0.038,646.493,9.133,42.833,11.567,gyro_only_const_speed,Baseline: gyro + last GNSS speed
+50 m,distance,50.0,105,50.675,10.195,28.593,20.047,30.152,57.14,0.229,57.19,4.977,15.694,3.298,window_net_speed,AI window speed net
+1000 m,distance,1000.0,103,1000.71,223.315,656.057,22.317,30.978,65.528,0.194,308.292,13.392,21.949,7.527,window_net_speed,AI window speed net
+30 s,time,30.0,105,354.448,90.253,206.403,26.74,36.974,79.372,0.095,185.41,19.956,24.611,7.424,window_net_speed,AI window speed net
+60 s,time,60.0,105,731.605,199.273,429.055,24.683,35.763,76.037,0.124,318.721,13.664,21.009,6.685,window_net_speed,AI window speed net
+120 s,time,120.0,105,1311.596,337.885,777.277,22.638,32.244,66.306,0.19,381.866,16.336,19.331,9.532,window_net_speed,AI window speed net
+50 m,distance,50.0,105,50.675,8.199,25.073,16.025,25.543,49.511,0.352,31.739,-1.639,10.415,3.379,ai_tracker,AI outage speed tracker
+1000 m,distance,1000.0,103,1000.71,201.793,543.344,20.155,27.525,54.318,0.252,309.384,4.588,14.516,7.659,ai_tracker,AI outage speed tracker
+30 s,time,30.0,105,354.448,64.923,179.541,19.701,28.8,67.808,0.257,161.421,5.377,14.205,6.615,ai_tracker,AI outage speed tracker
+60 s,time,60.0,105,731.605,144.261,330.863,20.768,26.557,48.126,0.181,317.643,6.844,14.559,6.666,ai_tracker,AI outage speed tracker
+120 s,time,120.0,105,1311.596,265.937,786.317,21.814,29.287,54.473,0.2,405.332,13.952,19.007,9.165,ai_tracker,AI outage speed tracker
+50 m,distance,50.0,105,50.675,8.228,25.14,16.344,26.108,49.665,0.343,31.925,-1.828,10.939,3.235,ai_tracker_zupt,AI tracker + ZUPT/ZARU
+1000 m,distance,1000.0,103,1000.71,217.89,571.876,21.75,29.681,57.158,0.233,314.782,2.878,14.412,9.268,ai_tracker_zupt,AI tracker + ZUPT/ZARU
+30 s,time,30.0,105,354.448,66.114,193.835,21.314,29.949,67.787,0.238,170.83,5.656,13.997,8.769,ai_tracker_zupt,AI tracker + ZUPT/ZARU
+60 s,time,60.0,105,731.605,157.8,396.347,21.412,28.934,50.047,0.181,329.742,5.353,14.104,8.919,ai_tracker_zupt,AI tracker + ZUPT/ZARU
+120 s,time,120.0,105,1311.596,306.127,853.199,25.96,31.959,61.462,0.152,433.329,13.688,18.537,10.508,ai_tracker_zupt,AI tracker + ZUPT/ZARU
+50 m,distance,50.0,105,50.675,8.583,24.639,16.946,27.195,48.768,0.333,38.524,-0.952,10.888,3.875,ai_tracker_map,AI tracker + offline map
+1000 m,distance,1000.0,103,1000.71,139.482,537.163,13.946,21.242,53.696,0.408,283.553,3.643,14.438,2.933,ai_tracker_map,AI tracker + offline map
+30 s,time,30.0,105,354.448,43.359,157.438,11.782,24.134,62.344,0.457,162.677,3.944,10.065,2.463,ai_tracker_map,AI tracker + offline map
+60 s,time,60.0,105,731.605,76.238,364.71,12.628,21.828,58.6,0.429,327.896,4.812,8.464,2.929,ai_tracker_map,AI tracker + offline map
+120 s,time,120.0,105,1311.596,224.636,730.67,17.423,26.082,65.897,0.352,378.062,9.496,17.17,4.426,ai_tracker_map,AI tracker + offline map
+50 m,distance,50.0,105,50.675,8.583,24.958,16.946,27.849,49.404,0.324,38.957,-1.112,10.908,4.128,full_with_map,Phone: full engine (AI + ZUPT + map)
+1000 m,distance,1000.0,103,1000.71,140.853,582.475,14.079,22.589,58.227,0.388,307.255,4.203,13.856,3.703,full_with_map,Phone: full engine (AI + ZUPT + map)
+30 s,time,30.0,105,354.448,45.684,157.33,13.693,24.929,61.882,0.438,162.677,4.655,10.065,2.623,full_with_map,Phone: full engine (AI + ZUPT + map)
+60 s,time,60.0,105,731.605,76.238,401.136,11.585,24.68,61.645,0.438,342.462,4.482,8.269,3.316,full_with_map,Phone: full engine (AI + ZUPT + map)
+120 s,time,120.0,105,1311.596,221.351,730.012,17.461,25.507,65.897,0.343,378.062,9.984,17.384,3.939,full_with_map,Phone: full engine (AI + ZUPT + map)
+50 m,distance,50.0,105,50.675,5.579,20.781,11.142,20.622,40.95,0.467,22.327,0.741,10.35,1.883,vehicle_imu,"Vehicle IMU, no map"
+1000 m,distance,1000.0,103,1000.71,158.165,394.106,15.798,20.18,39.404,0.262,337.321,-4.612,10.778,7.076,vehicle_imu,"Vehicle IMU, no map"
+30 s,time,30.0,105,354.448,38.628,128.373,13.618,16.678,32.867,0.333,121.918,-1.407,11.258,3.7,vehicle_imu,"Vehicle IMU, no map"
+60 s,time,60.0,105,731.605,89.272,248.985,15.678,16.538,27.747,0.286,281.787,-1.065,12.755,5.146,vehicle_imu,"Vehicle IMU, no map"
+120 s,time,120.0,105,1311.596,222.199,677.538,21.598,25.592,47.924,0.162,489.605,-4.769,12.732,11.606,vehicle_imu,"Vehicle IMU, no map"
+50 m,distance,50.0,105,50.675,6.509,20.252,12.967,20.39,40.252,0.457,22.165,-0.192,9.23,1.087,vehicle_imu_map,Vehicle IMU: full engine + map
+1000 m,distance,1000.0,103,1000.71,99.439,270.536,9.941,13.633,27.053,0.505,240.436,-1.827,10.286,1.432,vehicle_imu_map,Vehicle IMU: full engine + map
+30 s,time,30.0,105,354.448,25.081,121.822,9.319,15.033,34.66,0.524,133.613,-3.697,8.346,1.69,vehicle_imu_map,Vehicle IMU: full engine + map
+60 s,time,60.0,105,731.605,44.401,250.251,6.117,12.002,27.683,0.581,276.703,-2.277,6.51,1.287,vehicle_imu_map,Vehicle IMU: full engine + map
+120 s,time,120.0,105,1311.596,118.696,520.507,10.486,15.663,35.56,0.467,439.044,-1.759,9.747,2.313,vehicle_imu_map,Vehicle IMU: full engine + map
