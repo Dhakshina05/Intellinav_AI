@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Outage Benchmark{% endblock %}
+{% block content %}
+{% set labels = {"gyro_only_const_speed":"Baseline: gyro + last GNSS speed","window_net_speed":"AI window speed net","ai_tracker":"AI outage speed tracker","ai_tracker_zupt":"AI tracker + ZUPT/ZARU","ai_tracker_map":"AI tracker + offline map","full_with_map":"Phone: full engine","vehicle_imu":"Vehicle IMU, no map","vehicle_imu_map":"Vehicle IMU: full engine"} %}
+{% if not metrics %}
+<div class="panel-card p-4">No results yet. Run <code>idr bench --split test</code> to create <code>results/</code>.</div>
+{% else %}
+<div class="panel-card p-4 mb-4">
+  <h2 class="h5 fw-bold mb-1">GNSS-outage benchmark on held-out test trips</h2>
+  <p class="small text-muted mb-0">Trips {{ metrics.trips|join(", ") }} were never used for training or tuning. {{ metrics.outages_per_setting_per_trip }} random outages per setting per trip (seed {{ metrics.seed }}). Drift = error of the distance-and-direction travelled during the outage, measured against the VBOX ground truth. SIH target: drift under 10 % of the distance.</p>
+</div>
+<div class="row g-4 mb-4">
+  <div class="col-xl-6"><div class="panel-card p-3"><img class="img-fluid" src="/results/plots/drift_phone.png" alt="Median drift per outage setting, phone IMU"></div></div>
+  <div class="col-xl-6"><div class="panel-card p-3"><img class="img-fluid" src="/results/plots/drift_vehicle.png" alt="Median drift per outage setting, vehicle IMU"></div></div>
+</div>
+<div class="panel-card p-4 mb-4">
+  <h3 class="h6 fw-bold">All setups (ablation)</h3>
+  <div class="table-responsive"><table class="table table-sm align-middle small">
+    <thead><tr><th>Setup</th><th>Outage</th><th class="text-end">n</th><th class="text-end">Mean distance (m)</th><th class="text-end">Median drift (m)</th><th class="text-end">Median drift %</th><th class="text-end">P90 drift %</th><th class="text-end">Share under 10 %</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr {% if r.config in ["full_with_map","vehicle_imu_map"] %}class="table-active"{% endif %}>
+        <td>{{ labels.get(r.config, r.config) }}</td><td>{{ r.setting }}</td><td class="text-end">{{ r.n }}</td>
+        <td class="text-end">{{ "%.0f"|format(r.mean_distance_m|float) }}</td><td class="text-end">{{ "%.1f"|format(r.drift_m_median|float) }}</td>
+        <td class="text-end fw-semibold">{{ "%.1f"|format(r.drift_pct_median|float) }}</td><td class="text-end">{{ "%.1f"|format(r.drift_pct_p90|float) }}</td>
+        <td class="text-end">{{ "%.0f"|format(100*(r.pass_rate_10pct|float)) }} %</td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+<div class="row g-4 mb-4">
+  <div class="col-xl-6"><div class="panel-card p-3"><img class="img-fluid" src="/results/plots/drift_cdf.png" alt="Share of outages under each drift level"></div></div>
+  <div class="col-xl-6"><div class="panel-card p-4">
+    <h3 class="h6 fw-bold">Per trip (full engine)</h3>
+    <table class="table table-sm small"><thead><tr><th>Setup</th><th>Trip</th><th class="text-end">Median drift %</th><th class="text-end">Share under 10 %</th></tr></thead><tbody>
+    {% for r in per_trip if r.config in ["full_with_map","vehicle_imu_map"] %}
+      <tr><td>{{ labels.get(r.config) }}</td><td>{{ r.trip }}</td><td class="text-end">{{ "%.1f"|format(r.drift_pct_median|float) }}</td><td class="text-end">{{ "%.0f"|format(100*(r.pass_rate_10pct|float)) }} %</td></tr>
+    {% endfor %}</tbody></table>
+  </div></div>
+</div>
+<div class="row g-4 mb-4">
+  {% for t in ["Vw14b","S1","Vta17"] %}
+  <div class="col-xl-4"><div class="panel-card p-3"><img class="img-fluid" src="/results/plots/track_{{ t }}.png" alt="Trajectory of trip {{ t }} with a 120 s GNSS blackout"></div></div>
+  {% endfor %}
+</div>
+<div class="panel-card p-4">
+  <h3 class="h6 fw-bold">Interactive tracks &amp; engine speed</h3>
+  <p class="small mb-2"><a href="/results/tracks.html" target="_blank" rel="noopener">Open the interactive blackout map</a> &middot; <a href="/results/MODEL_CARDS.md">Model cards</a></p>
+  {% if throughput %}
+  <p class="small mb-0">Engine throughput on the build machine (single core, Python): {% for hz, v in throughput.items() %}<strong>{{ hz }} Hz</strong> {{ v.us_per_sample }} µs/sample ({{ v.realtime_factor }}× real time){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

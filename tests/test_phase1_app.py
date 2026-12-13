@@ -27,9 +27,9 @@ class TestPhase1App(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_app("unknown_env")
 
-    def test_all_ten_pages_return_200(self):
-        """Every one of the 10 website pages should render cleanly with HTTP 200."""
-        self.assertEqual(len(NAV_ITEMS), 10)
+    def test_all_pages_return_200(self):
+        """Every website page (10 original + 3 edge-engine pages) should render with HTTP 200."""
+        self.assertEqual(len(NAV_ITEMS), 13)
         for item in NAV_ITEMS:
             with self.subTest(page=item["path"]):
                 response = self.client.get(item["path"])
@@ -83,12 +83,12 @@ class TestPhase1App(unittest.TestCase):
         self.assertIn('<script defer src="/static/js/imu_monitoring.js?', html)
 
     def test_modules_endpoint(self):
-        """GET /api/modules should return metadata for all 10 modules."""
+        """GET /api/modules should return metadata for all 13 modules."""
         response = self.client.get("/api/modules")
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
-        self.assertEqual(payload["total_modules"], 10)
-        self.assertEqual(len(payload["modules"]), 10)
+        self.assertEqual(payload["total_modules"], 13)
+        self.assertEqual(len(payload["modules"]), 13)
 
     def test_validate_request_success_and_errors(self):
         """POST /api/system/validate-request should validate inputs cleanly."""

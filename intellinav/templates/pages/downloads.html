@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Downloads{% endblock %}
+{% block content %}
+{% set desc = {"intellinav.apk":"Android app (arm64): live sensors + replay mode with a 'Simulate tunnel' button. Works offline.","idrnet.onnx":"IDRNet window model for the edge engine (ONNX, opset 17).","idrnet.json":"IDRNet weights for the dependency-free Python/Dart runtimes.","speedtracker.json":"AI outage speed tracker weights.","metrics.json":"Benchmark summary (held-out test trips).","summary.csv":"Benchmark table per setup and outage setting.","outages.csv":"Every simulated outage with its drift.","MODEL_CARDS.md":"Model cards: data, metrics, limits."} %}
+<div class="panel-card p-4">
+  <h2 class="h5 fw-bold mb-3">Deliverables</h2>
+  <div class="list-group">
+  {% for f in files %}
+    <div class="list-group-item d-flex align-items-center gap-3">
+      <i class="bi {{ 'bi-phone' if f.name.endswith('.apk') else 'bi-file-earmark-binary' }} fs-4 text-muted"></i>
+      <div class="flex-grow-1"><div class="fw-semibold">{{ f.name }}</div><div class="small text-muted">{{ desc.get(f.name, "") }}</div></div>
+      {% if f.available %}<a class="btn btn-sm btn-outline-primary" href="/downloads/{{ f.name }}"><i class="bi bi-download"></i> {{ f.size_kb }} KB</a>
+      {% else %}<span class="small text-muted">not built yet</span>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <p class="small text-muted mt-3 mb-0">Edge engine: <code>pip install -e .</code> then <code>idr run --imu log.csv --sensor-config configs/sensors/fog_200hz.yaml</code>. See the README for the full CLI.</p>
+</div>
+{% endblock %}

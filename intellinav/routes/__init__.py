@@ -10,6 +10,7 @@ from intellinav.routes.fusion_api import fusion_api_bp
 from intellinav.routes.map_matching_api import map_matching_api_bp
 from intellinav.routes.performance_api import performance_api_bp
 from intellinav.routes.auth import auth_bp
+from intellinav.routes.engine_api import engine_api_bp
 
 __all__ = [
     "pages_bp",

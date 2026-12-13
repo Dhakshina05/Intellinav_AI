@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}AI Edge Engine{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  #engineMap{height:520px;border-radius:var(--inav-radius)}
+  .k{display:inline-flex;align-items:center;gap:6px;margin-right:14px}.k i{display:inline-block;width:18px;height:4px;border-radius:2px}
+  .stat{font-variant-numeric:tabular-nums}
+</style>
+{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-xl-4">
+    <div class="panel-card p-4 mb-4">
+      <h2 class="h5 fw-bold mb-1">Run the AI dead-reckoning engine</h2>
+      <p class="small text-muted">Streams a real IO-VNBD trip through <code>idr_engine</code> sample by sample and cuts GNSS for the blackout you choose. Nothing about the future is used: the engine only sees the IMU (and the offline road graph) during the blackout.</p>
+      <form id="runForm" class="vstack gap-3">
+        <div><label class="form-label small fw-semibold" for="trip">Trip</label><select id="trip" class="form-select"></select></div>
+        <div class="row g-2">
+          <div class="col"><label class="form-label small fw-semibold" for="start">Blackout start (s)</label><input id="start" type="number" class="form-control" value="240" min="0"></div>
+          <div class="col"><label class="form-label small fw-semibold" for="duration">Length (s)</label><input id="duration" type="number" class="form-control" value="60" min="5" max="600"></div>
+        </div>
+        <div><label class="form-label small fw-semibold" for="sensor">IMU</label>
+          <select id="sensor" class="form-select"><option value="phone">Phone IMU (any orientation, auto-calibrated)</option><option value="vehicle">Vehicle-grade IMU (V dataset)</option></select></div>
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="map" checked><label class="form-check-label small" for="map">Offline map constraint</label></div>
+        <button class="btn btn-primary" id="runBtn" type="submit"><i class="bi bi-play-fill"></i> Run engine</button>
+      </form>
+    </div>
+    <div class="panel-card p-4" id="resultCard" hidden>
+      <h3 class="h6 fw-bold">Blackout result</h3>
+      <dl class="row small mb-0 stat">
+        <dt class="col-7">Distance driven in blackout</dt><dd class="col-5 text-end" id="rDist"></dd>
+        <dt class="col-7">Drift (vs VBOX ground truth)</dt><dd class="col-5 text-end" id="rDrift"></dd>
+        <dt class="col-7">Drift, % of distance</dt><dd class="col-5 text-end fw-bold" id="rPct"></dd>
+        <dt class="col-7">SIH target (&lt; 10 %)</dt><dd class="col-5 text-end" id="rPass"></dd>
+      </dl>
+    </div>
+  </div>
+  <div class="col-xl-8">
+    <div class="panel-card p-3">
+      <div class="small mb-2"><span class="k"><i style="background:#9c9c9c"></i>Ground truth (VBOX)</span><span class="k"><i style="background:#257de0;height:8px;width:8px;border-radius:50%"></i>Phone GNSS fixes</span><span class="k"><i style="background:#f47230"></i>Engine output (thick = GNSS blackout)</span></div>
+      <div id="engineMap" role="img" aria-label="Map of ground truth, GNSS fixes and engine track"></div>
+      <p class="small text-muted mt-2 mb-0" id="status">Pick a trip and press Run.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('engineMap').setView([52.4,-1.5], 13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+const $ = id => document.getElementById(id);
+fetch('/api/engine/trips').then(r=>r.json()).then(d=>{
+  d.trips.forEach(t=>$('trip').add(new Option(`${t.name} (${t.split})${t.offline_map?'':' – no offline map'}`, t.name)));
+  if(!d.dataset_available) $('status').textContent='IO-VNBD data is not downloaded on this server: run scripts/fetch_iovnbd.sh.';
+});
+$('runForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  $('runBtn').disabled=true; $('status').textContent='Running engine…';
+  const q=new URLSearchParams({trip:$('trip').value,start:$('start').value,duration:$('duration').value,sensor:$('sensor').value,map:$('map').checked?'1':'0'});
+  try{
+    const r=await fetch('/api/engine/run?'+q); const d=await r.json();
+    if(!r.ok) throw new Error(d.error||r.statusText);
+    layer.clearLayers();
+    L.polyline(d.truth,{color:'#9c9c9c',weight:7,opacity:.8}).addTo(layer);
+    d.gnss.forEach(p=>L.circleMarker(p,{radius:4,color:'#fff',weight:1,fillColor:'#257de0',fillOpacity:1}).addTo(layer));
+    L.polyline(d.engine.map(p=>[p[0],p[1]]),{color:'#f47230',weight:2}).addTo(layer);
+    const blk=d.engine.filter(p=>p[2]===1).map(p=>[p[0],p[1]]);
+    if(blk.length){const o=L.polyline(blk,{color:'#f47230',weight:6}).addTo(layer); map.fitBounds(o.getBounds().pad(1.2));}
+    $('resultCard').hidden=false;
+    $('rDist').textContent=d.outage_distance_m+' m'; $('rDrift').textContent=d.drift_m+' m';
+    $('rPct').textContent=d.drift_pct+' %';
+    $('rPass').innerHTML=d.drift_pct<10?'<i class="bi bi-check-circle-fill text-success"></i> met':'<i class="bi bi-x-circle-fill text-danger"></i> not met';
+    $('status').textContent=`${d.trip}: ${d.duration}s blackout from t=${d.start.toFixed(0)}s, ${d.sensor} IMU, offline map ${d.map?'on':'off'}.`;
+  }catch(err){ $('status').textContent='Error: '+err.message; }
+  $('runBtn').disabled=false;
+});
+</script>
+{% endblock %}
