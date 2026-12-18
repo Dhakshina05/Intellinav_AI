@@ -282,8 +282,10 @@ class TestPhase3IMUPreprocessing(unittest.TestCase):
 
     def test_out_of_order_duplicate_and_invalid_timestamps_normalize_from_zero(self):
         """
-        Regression test: out-of-order row 0 (e.g. 2503.31s before 0s), duplicates,
-        and invalid timestamps must sort ascending, deduplicate, and start at t=0.0 s.
+        Regression test: an out-of-order row 0 (2503.31 s before a run starting at 0 s),
+        duplicates and invalid timestamps. Rows must never be re-sorted (that interleaves
+        different parts of a drive); the longest forward-running segment is kept,
+        deduplicated, and starts at t=0.0 s.
         """
         rows = ["t_ms,ax,ay,az,gx,gy,gz"]
         # Row 0 intentionally out-of-order (2503.31 s = 2503310 ms)
@@ -324,7 +326,7 @@ class TestPhase3IMUPreprocessing(unittest.TestCase):
         self.assertGreater(timing["out_of_order_count"], 0)
         self.assertEqual(timing["duplicate_timestamp_count"], 1)
         self.assertEqual(timing["invalid_timestamp_count"], 1)
-        self.assertAlmostEqual(timing["duration_seconds"], 2503.31, delta=0.01)
+        self.assertAlmostEqual(timing["duration_seconds"], 1.0, delta=0.01)
 
         prep = self.client.post("/api/imu/preprocess", json={"filter_method": "none"})
         self.assertEqual(prep.status_code, 200)

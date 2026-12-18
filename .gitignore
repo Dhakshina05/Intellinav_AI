@@ -27,3 +27,10 @@ models/*.pkl
 .env
 .DS_Store
 Thumbs.db
+
+# Large datasets, offline maps and build outputs
+data/raw/iovnbd_sync/
+data/osm/*.pbf
+mobile/build/
+mobile/.dart_tool/
+*.egg-info/

@@ -577,9 +577,10 @@ def run_map_matching(
     ref_east = pd.to_numeric(dr_df["ref_east_m"], errors="coerce").to_numpy(dtype=float)
     ref_north = pd.to_numeric(dr_df["ref_north_m"], errors="coerce").to_numpy(dtype=float)
 
-    # Bounding box includes source + reference (if valid) so OSM map shows full road context
-    all_lats = np.concatenate([src_lat[np.isfinite(src_lat)], ref_lat[np.isfinite(ref_lat)]])
-    all_lons = np.concatenate([src_lon[np.isfinite(src_lon)], ref_lon[np.isfinite(ref_lon)]])
+    # Bounding box from the estimated track only: the reference track is ground truth
+    # and must not influence which roads the matcher can choose (padding covers drift).
+    all_lats = src_lat[np.isfinite(src_lat)]
+    all_lons = src_lon[np.isfinite(src_lon)]
     bbox = _compute_bbox(all_lats, all_lons, padding_m=bbox_padding_m)
 
     ways, osm_source = fetch_osm_roads_for_bbox(bbox=bbox, processed_dir=processed_dir, refresh_osm=refresh_osm)

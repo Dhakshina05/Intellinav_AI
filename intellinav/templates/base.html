@@ -32,7 +32,7 @@
 
       <main class="app-content">
         {% include "partials/_flash.html" %}
-        {% if not dataset_active and active_page not in ["home", "dataset", "about"] %}
+        {% if not dataset_active and active_page not in ["home", "dataset", "about", "edge_engine", "calibration_ai", "benchmark", "downloads"] %}
         <div class="dataset-session-notice mb-4" role="status">
           <i class="bi bi-info-circle" aria-hidden="true"></i>
           <span>No trip is active. Configure a dataset before viewing or running trip analysis.</span>
@@ -47,7 +47,7 @@
           <strong>{{ app_name }}</strong> &mdash; {{ app_tagline }}
         </div>
         <div>
-          All 8 Phases Active &bull; Version <code>{{ app_version }}</code>
+          AI edge engine v2 &bull; Version <code>{{ app_version }}</code>
         </div>
       </footer>
     </div>

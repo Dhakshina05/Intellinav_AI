@@ -1,0 +1,7 @@
+{
+  "description": "Fixed trip split. Only long trips (>4 km) whose phone and VBOX streams align (speed residual < 2 m/s) are used. Test trips are never seen in training or tuning. Short scenario clips are excluded from training to avoid overlap with test drives.",
+  "train": ["M", "S2", "S3a", "Vfa02", "Vta1a", "Vta2", "Vta16", "Vta30", "Vtb5", "Vw2", "Vw4", "Vw14c", "Vw16a", "Vw11", "Vtb2"],
+  "val": ["S3c", "Vta29"],
+  "test": ["S1", "Y1", "Vfa01", "Vtb1", "Vw14b", "S3b", "Vta17"],
+  "excluded": {"S4": "phone and VBOX speeds do not align (residual 4.3 m/s)", "Vw1": "vehicle stationary (0.02 km)", "Vw15": "vehicle stationary"}
+}

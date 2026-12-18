@@ -29,7 +29,7 @@ class BaseConfig:
     # Project metadata displayed across templates and API responses
     APP_NAME = "IntelliNav AI"
     APP_TAGLINE = "Intelligent Dead Reckoning System for Seamless Navigation"
-    APP_VERSION = "0.8.2-phase8"
+    APP_VERSION = "1.0.0"
 
     # Storage directories
     DATA_DIR = BASE_DIR / "data"

@@ -81,7 +81,7 @@ class TestPhase2DatasetLoader(unittest.TestCase):
         self.assertEqual(insp["suggested_mapping"]["acc_x"], "ACCELEROMETER X (m/s²)")
         self.assertEqual(insp["suggested_mapping"]["gyro_x"], "GYROSCOPE X (rad/s)")
         self.assertEqual(insp["suggested_mapping"]["mag_x"], "MAGNETIC FIELD X (μT)")
-        self.assertEqual(insp["suggested_units"]["speed_unit"], "kmh")
+        self.assertEqual(insp["suggested_units"]["speed_unit"], "ms")  # IO-VNBD phone speed is m/s despite its header
 
     def test_inspect_iovnbd_categorised_yaw_pitch_roll(self):
         """Categorised IO-VNBD files using Gyroscope Yaw/Pitch/Roll should be detected cleanly."""

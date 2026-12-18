@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Calibration & AI Fusion{% endblock %}
+{% block extra_css %}
+<style>
+  .plot{height:300px}
+  .stat{font-variant-numeric:tabular-nums}
+</style>
+{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-xl-4">
+    <div class="panel-card p-4 mb-4">
+      <h2 class="h5 fw-bold mb-1">Watch the engine learn</h2>
+      <p class="small text-muted">Streams the first minutes of a real IO-VNBD phone trip through <code>idr_engine</code>. The phone sits in an unknown orientation: the engine learns which gyro axes give the car's turn rate from GNSS course changes, and the AI models estimate speed, standstill, road shocks and phone handling from the IMU alone.</p>
+      <form id="runForm" class="vstack gap-3">
+        <div><label class="form-label small fw-semibold" for="trip">Trip</label><select id="trip" class="form-select"></select></div>
+        <div><label class="form-label small fw-semibold" for="seconds">Seconds to stream</label><input id="seconds" type="number" class="form-control" value="600" min="60" max="1200"></div>
+        <button class="btn btn-primary" id="runBtn" type="submit"><i class="bi bi-play-fill"></i> Run</button>
+      </form>
+      <p class="small text-muted mt-3 mb-0" id="status"></p>
+    </div>
+    <div class="panel-card p-4" id="resultCard" hidden>
+      <h3 class="h6 fw-bold">Summary</h3>
+      <dl class="row small mb-0 stat">
+        <dt class="col-7">Calibration trusted after</dt><dd class="col-5 text-end" id="rCal"></dd>
+        <dt class="col-7">Turns used</dt><dd class="col-5 text-end" id="rTurns"></dd>
+        <dt class="col-7">AI speed error (median)</dt><dd class="col-5 text-end" id="rSpd"></dd>
+      </dl>
+      <p class="small text-muted mt-3 mb-0">Until calibration is trusted the engine still runs, but it freezes gyro-bias learning and widens its heading uncertainty.</p>
+    </div>
+  </div>
+  <div class="col-xl-8 vstack gap-4">
+    <div class="panel-card p-3"><h3 class="h6 fw-bold px-2 pt-1">1 · Online phone-to-vehicle calibration</h3><div id="pCal" class="plot"></div></div>
+    <div class="panel-card p-3"><h3 class="h6 fw-bold px-2 pt-1">2 · AI speed (with its own uncertainty) vs ground truth</h3><div id="pSpd" class="plot"></div></div>
+    <div class="panel-card p-3"><h3 class="h6 fw-bold px-2 pt-1">3 · AI event detection that gates the filter</h3><div id="pEvt" class="plot"></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const BLUE = '#257de0', ORANGE = '#f47230', AQUA = '#00b894', GREY = '#9a9a9a';
+const layout = (y, extra = {}) => ({margin: {l: 52, r: 16, t: 10, b: 40}, xaxis: {title: 'time (s)'}, yaxis: {title: y},
+  legend: {orientation: 'h', y: 1.12}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', ...extra});
+
+fetch('/api/engine/trips').then(r => r.json()).then(d => {
+  d.trips.forEach(t => $('trip').add(new Option(`${t.name} (${t.split})`, t.name)));
+  if (!d.dataset_available) $('status').textContent = 'IO-VNBD data is not downloaded on this server: run scripts/fetch_iovnbd.sh.';
+});
+
+$('runForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('runBtn').disabled = true;
+  $('status').textContent = 'Running the engine…';
+  try {
+    const q = new URLSearchParams({trip: $('trip').value, seconds: $('seconds').value});
+    const r = await fetch('/api/engine/insight?' + q);
+    const d = await r.json();
+    if (d.error) { $('status').textContent = d.error; return; }
+    $('status').textContent = '';
+    const deg = d.calib_resid_deg;
+    Plotly.newPlot('pCal', [
+      {x: d.t, y: d.calib_turns, name: 'turns learnt', line: {color: BLUE, width: 2}},
+      {x: d.t, y: deg, name: 'yaw-rate residual (°)', yaxis: 'y2', line: {color: ORANGE, width: 2}},
+      {x: [d.t[0], d.t.at(-1)], y: [d.min_turns, d.min_turns], name: `needed: ${d.min_turns} turns`, line: {color: GREY, dash: 'dash', width: 1}},
+    ], layout('turns', {yaxis2: {title: 'residual (°)', overlaying: 'y', side: 'right'},
+      shapes: d.calibrated_at_s == null ? [] : [{type: 'line', x0: d.calibrated_at_s, x1: d.calibrated_at_s, yref: 'paper', y0: 0, y1: 1, line: {color: AQUA, width: 2}}]}),
+      {responsive: true, displayModeBar: false});
+    const kmh = a => a.map(v => v == null ? null : v * 3.6);
+    const hi = d.ai_speed.map((v, i) => v == null ? null : (v + 2 * d.ai_std[i]) * 3.6);
+    const lo = d.ai_speed.map((v, i) => v == null ? null : Math.max(0, v - 2 * d.ai_std[i]) * 3.6);
+    Plotly.newPlot('pSpd', [
+      {x: d.t, y: hi, line: {width: 0}, showlegend: false, hoverinfo: 'skip'},
+      {x: d.t, y: lo, fill: 'tonexty', fillcolor: 'rgba(37,125,224,0.15)', line: {width: 0}, name: 'AI ±2σ'},
+      {x: d.t, y: kmh(d.gt_speed), name: 'ground truth (VBOX)', line: {color: GREY, width: 2}},
+      {x: d.t, y: kmh(d.ai_speed), name: 'AI speed (IMU only)', line: {color: BLUE, width: 2}},
+      {x: d.t, y: kmh(d.ekf_speed), name: 'fused speed', line: {color: ORANGE, width: 1.5}},
+    ], layout('km/h'), {responsive: true, displayModeBar: false});
+    Plotly.newPlot('pEvt', [
+      {x: d.t, y: d.p_stationary, name: 'P(stationary) → ZUPT/ZARU', line: {color: AQUA, width: 2}},
+      {x: d.t, y: d.p_shock, name: 'P(pothole / bump)', line: {color: ORANGE, width: 1.5}},
+      {x: d.t, y: d.p_handling, name: 'P(phone handled)', line: {color: BLUE, width: 1.5}},
+    ], layout('probability', {yaxis: {title: 'probability', range: [0, 1]}}), {responsive: true, displayModeBar: false});
+    const errs = d.ai_speed.map((v, i) => v == null || d.gt_speed[i] == null ? null : Math.abs(v - d.gt_speed[i]) * 3.6).filter(v => v != null).sort((a, b) => a - b);
+    $('rCal').textContent = d.calibrated_at_s == null ? 'not yet' : `${Math.round(d.calibrated_at_s)} s`;
+    $('rTurns').textContent = `${d.calib_turns.at(-1)} / ${d.min_turns}`;
+    $('rSpd').textContent = errs.length ? `${errs[Math.floor(errs.length / 2)].toFixed(1)} km/h` : '–';
+    $('resultCard').hidden = false;
+  } catch (e) {
+    $('status').textContent = 'Engine run failed: ' + e;
+  } finally {
+    $('runBtn').disabled = false;
+  }
+});
+</script>
+{% endblock %}

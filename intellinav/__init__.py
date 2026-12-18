@@ -175,6 +175,8 @@ def create_app(config_name: str = "development") -> Flask:
     app.register_blueprint(fusion_api_bp)
     app.register_blueprint(map_matching_api_bp)
     app.register_blueprint(performance_api_bp)
+    from intellinav.routes.engine_api import engine_api_bp
+    app.register_blueprint(engine_api_bp)
 
     @app.before_request
     def enforce_admin_authentication_and_csrf():
@@ -224,7 +226,7 @@ def create_app(config_name: str = "development") -> Flask:
             if (
                 request.endpoint is not None
                 and request.path not in public_api_paths
-                and not request.path.startswith("/api/dataset/")
+                and not request.path.startswith(("/api/dataset/", "/api/engine/"))
                 and not has_active_dataset_session()
             ):
                 return jsonify(
